@@ -26,5 +26,15 @@
     "altering, deleting or encrypting data",
     "using a real credential found to access a third party's account",
     "pivoting outside scope"
-  ]
+  ],
+  "cadence": {
+    "min_interval": 2.0,
+    "max_interval": 9.0,
+    "concurrency": 2,
+    "backoff_base": 15.0,
+    "backoff_max": 300.0,
+    "respect_retry_after": true,
+    "rotate_ua": "session",
+    "window": { "enforce": false, "hours": [[0, 6]], "weekends": true, "tz_offset": -3 }
+  }
 }

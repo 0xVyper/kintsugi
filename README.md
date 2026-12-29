@@ -141,6 +141,24 @@ Without one of these the chat bridge refuses every prompt and ends a run that lo
 Limits: the check is periodic, so the real leak protection is Mullvad lockdown mode or Whonix itself. It does not
 cover commands you start by hand outside `netguard.py`.
 
+## Human cadence (`cadence.py`)
+
+Paced, non-robotic HTTP for authorized testing: spaced requests with jitter, a low concurrency
+ceiling, back-off when the target pushes back (429/403/WAF markers), a coherent cookie session and
+a sober user-agent chosen per session (not per request — that is not human). It is gentle on
+production and feeds the purple loop: with `--log` it writes one JSONL line per request (timestamp,
+status, latency) so the blue side can correlate what it saw.
+
+    python3 cadence.py get  <url>        [--roe roe.json] [--log reqs.jsonl]
+    python3 cadence.py batch <urls.txt>  [--roe roe.json] [--log reqs.jsonl]
+
+It reads the active roe's optional `cadence` block (intervals, concurrency, back-off, user-agent
+pool, and a testing `window`). With `window.enforce` on, it refuses active requests outside the
+authorized hours/weekends — active production work stays in its window. It is fail-closed: it runs
+only when `netguard` confirms the egress is protected, and is meant to run inside the sandbox, where
+the namespace already routes through the Whonix gateway. It only ever *writes its own* request log;
+it never reads, edits or wipes a target's logs.
+
 ## Red-team kit for Claude Code (`kit/`)
 
 Fourteen `rt-*` sub-agents, three skills (engagement orchestration, a seven-question finding gate, attack paths as
