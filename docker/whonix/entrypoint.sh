@@ -11,7 +11,7 @@ ip6tables -P OUTPUT DROP; ip6tables -F OUTPUT; ip6tables -A OUTPUT -o lo -j ACCE
 
 DEFGW="$(ip -4 route show default | awk '{print $3; exit}')"
 NET="$(ip -4 route show dev eth0 scope link | awk '{print $1; exit}')"
-CONSOLE_IP="$(getent ahostsv4 console | awk '{print $1; exit}')"
+CONSOLE_IP="$(getent ahostsv4 "${CONSOLE_HOST:-console}" | awk '{print $1; exit}')"
 [ -n "$DEFGW" ] && [ -n "$NET" ] && [ -n "$CONSOLE_IP" ] || { echo "[whonix] cannot read the container network" >&2; exit 1; }
 
 mkdir -p /dev/net; [ -e /dev/net/tun ] || mknod /dev/net/tun c 10 200
@@ -29,7 +29,7 @@ ip route add 10.152.128.0/18 dev tap0 table 100
 ip rule add uidrange "$QEMU_UID-$PROXY_UID" table 100
 ip route replace default via "$GW" dev tap0
 
-printf '%s console\n' "$CONSOLE_IP" >> /etc/hosts
+printf '%s %s\n' "$CONSOLE_IP" "${CONSOLE_HOST:-console}" >> /etc/hosts
 echo "nameserver $GW" > /etc/resolv.conf
 
 [ -r /whonix/gateway.qcow2 ] || { echo "[whonix] /whonix/gateway.qcow2 is missing, run ./kintsugi setup" >&2; exit 1; }

@@ -1,0 +1,30 @@
+{
+  "engagement_name": "<FILL: exercise name, e.g. External blackbox purple 2026-Q4>",
+  "engagement_type": "external",
+  "authorization_reference": "<FILL: who authorized it + reference (email/ticket/contract)>",
+  "operator": "<your handle>",
+  "transport": "whonix",
+  "start_date": "2026-01-01",
+  "end_date": "<FILL: YYYY-MM-DD end of the window>",
+  "testing_window": "<optional: e.g. 'any time' or '00:00-06:00'>",
+  "in_scope": [
+    { "target": "<FILL: in-scope external domain or IP>", "notes": "" }
+  ],
+  "out_of_scope": [
+    { "target": "<forbidden hosts/ranges, e.g. production, third parties, partner APIs>", "notes": "" }
+  ],
+  "permitted_actions": [
+    "passive and active recon",
+    "enumeration and port/service scanning",
+    "web and API vulnerability testing",
+    "exploitation with minimal proof of impact and a negative control"
+  ],
+  "prohibited_actions": [
+    "DoS, stress or any availability test",
+    "social engineering (only if added here explicitly)",
+    "exfiltration of real customer data or PII",
+    "altering, deleting or encrypting data",
+    "using a real credential found to access a third party's account",
+    "pivoting outside scope"
+  ]
+}

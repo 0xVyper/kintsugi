@@ -5,3 +5,5 @@ backup/
 __pycache__/
 /whonix/
 /host-skills/
+/roe.json
+/docker-compose.sandbox.yml

@@ -12,4 +12,4 @@ ENV PATH=/home/node/.nix-profile/bin:$PATH NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-c
 # technique reference library (Apache-2.0, markdown only)
 RUN /opt/kintsugi/kit/fetch-library.sh
 WORKDIR /home/node/work
-CMD ["sh", "-c", "/opt/kintsugi/kit/install.sh >/dev/null && mkdir -p ~/.claude/skills && for d in /opt/host-skills/*/; do [ -d \"$d\" ] && [ ! -e ~/.claude/skills/$(basename $d) ] && ln -s \"$d\" ~/.claude/skills/$(basename $d); done; exec python3 -I /opt/kintsugi/chat_bridge.py"]
+CMD ["sh", "/opt/kintsugi/docker/agent/start.sh"]
