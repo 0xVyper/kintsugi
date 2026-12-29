@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kintsugi: setup | up | down | login | status | logs | opsec on|off
+# kintsugi: setup | up | down | login | status | logs | opsec on|off | skills [dir]
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 VER=18.2.4.3
@@ -36,6 +36,8 @@ fetch_whonix() {
   tar -xSJf "whonix/$FILE" -C whonix "$q" && mv "whonix/$q" whonix/gateway.qcow2
 }
 
+mkdir -p host-skills   # read-only skills of your own for the agents (see: kintsugi skills)
+
 case "${1:-}" in
   setup)
     docker compose version >/dev/null || die "Docker with Compose is required"
@@ -59,6 +61,11 @@ case "${1:-}" in
   status) dc ps
           dc exec -T "$(agent)" python3 -I /opt/kintsugi/netguard.py ;;
   logs)   dc logs -f --tail 50 ;;
+  skills) src="${2:-$HOME/.claude/skills}"; [ -d "$src" ] || die "no such folder: $src"
+          rm -rf host-skills; mkdir host-skills
+          for d in "$src"/*/; do n="$(basename "$d")"
+            if [ -f "$d/SKILL.md" ]; then cp -rL "$d" "host-skills/$n"; fi; done
+          echo "copied $(ls host-skills | wc -l) skills; run: ./kintsugi up" ;;
   opsec)
     case "${2:-}" in
       on)  put COMPOSE_PROFILES locked ;;

@@ -36,6 +36,9 @@ and the look, but it runs on its own with its own Postgres.
 ```
 
 Needs Docker with Compose, KVM (`/dev/kvm`), `gpg` and `curl`, about 6 GB of disk and 1 GB of RAM for the gateway.
+The agent image has single-user `nix` and the technique library. `./kintsugi skills [dir]` copies your own Claude Code
+skills (default `~/.claude/skills`) into `host-skills/`, which stays out of git and is mounted read-only.
+
 With the lock on, the agent container shares the network of a Whonix Gateway VM: all of its traffic leaves through Tor,
 except the Claude API, which goes through a proxy that reaches Anthropic's hosts and nothing else. Tor carries TCP only,
 so ping, SYN scans and UDP do not work, and many bug bounty programs forbid Tor. `WebFetch` is refused while locked.

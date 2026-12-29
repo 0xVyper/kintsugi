@@ -8,6 +8,8 @@ x-agent: &agent
   security_opt: ["no-new-privileges:true"]
   volumes:
     - agent-home:/home/node
+    - nix-store:/nix
+    - ./host-skills:/opt/host-skills:ro
   restart: unless-stopped
 
 x-env: &env
@@ -97,4 +99,5 @@ services:
 volumes:
   console-db:
   agent-home:
+  nix-store:
   whonix-state:

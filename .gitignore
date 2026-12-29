@@ -4,3 +4,4 @@ backup/
 *.sql
 __pycache__/
 /whonix/
+/host-skills/
