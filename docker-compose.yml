@@ -21,6 +21,7 @@ services:
       PGUSER: ${PGUSER:-console}
       PGPASSWORD: ${PGPASSWORD}
       PGDATABASE: ${PGDATABASE:-console}
+      CONSOLE_HOSTS: 127.0.0.1:${CONSOLE_PORT:-8899},localhost:${CONSOLE_PORT:-8899}
     ports:
       - "127.0.0.1:${CONSOLE_PORT:-8899}:8899"   # local machine only: the API has no login
     depends_on:

@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Host-side bridge between the artex-console chat view and Claude Code.
+
+The console (in its container) only stores chat records. This process, run by the operator on the host,
+polls for pending prompts, hands each one to `claude -p` and writes the answer back. Nothing listens on a
+port here. The prompt goes in on stdin, never on the command line.
+
+    python3 ~/artex-console/chat_bridge.py            # foreground, Ctrl+C stops it
+
+Environment:
+    CONSOLE_URL            default http://127.0.0.1:8899
+    CHAT_CWD               working directory for Claude Code, default the home directory
+    CHAT_PERMISSION_MODE   passed as --permission-mode when set; unset = your own Claude Code settings
+    CHAT_TIMEOUT           seconds per prompt, default 1800
+"""
+import json, os, re, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+
+BASE = os.environ.get("CONSOLE_URL", "http://127.0.0.1:8899").rstrip("/")
+CWD = os.environ.get("CHAT_CWD", os.path.expanduser("~"))
+TIMEOUT = int(os.environ.get("CHAT_TIMEOUT", "1800"))
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "artex-console")
+SESSIONS = os.path.join(STATE, "chat_sessions.json")
+MODELS = {"haiku", "sonnet", "opus"}
+SYSTEM = ("This prompt was typed by the operator in the chat view of their local artex-console "
+          "(http://127.0.0.1:8899). Answer in concise Markdown; the view renders paragraphs, lists and code only. "
+          "When the work is pentest or incident work, record it in the console as its CONTRACT.md says.")
+REDACT = [re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+          re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+          re.compile(r"\bAKIA[0-9A-Z]{16}\b"), re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")]
+
+
+def api(method, path, body=None):
+    data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
+    r = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(r, timeout=15) as resp:
+        return json.loads(resp.read())
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def redact(text):
+    for rx in REDACT:
+        text = rx.sub("[redacted secret]", text)
+    return text
+
+
+def save(rid, doc):
+    """Store an assistant record; the console refuses anything that looks like a secret, so redact and retry."""
+    try:
+        api("POST", "/api/chat/" + rid, doc)
+    except urllib.error.HTTPError as e:
+        if e.code != 422:
+            raise
+        clean = dict(doc, text=redact(doc.get("text", "")), steps=[{"tool": s.get("tool", "")} for s in doc.get("steps", [])],
+                     agents=[dict({k: a.get(k) for k in ("id", "type", "status", "started", "ended") if a.get(k)},
+                                  description="", steps=[{"tool": s.get("tool", "")} for s in a.get("steps", [])])
+                             for a in doc.get("agents", [])])
+        try:
+            api("POST", "/api/chat/" + rid, clean)
+        except urllib.error.HTTPError as e2:
+            api("POST", "/api/chat/" + rid, dict(clean, text="", status="error",
+                error="the console refused this answer: %s" % e2.read().decode("utf-8", "replace")[:300]))
+
+
+def load_sessions():
+    try:
+        with open(SESSIONS) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def step_summary(name, inp):
+    if not isinstance(inp, dict):
+        return ""
+    for k in ("description", "command", "file_path", "pattern", "query", "url", "prompt", "skill"):
+        if inp.get(k):
+            return redact(str(inp[k]).replace("\n", " "))[:160]
+    return ""
+
+
+AGENT_DIR = os.path.expanduser("~/.claude/agents")
+NAME_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_:-]{0,63}$")
+
+
+def publish_agents():
+    """List the operator's own sub-agents in the console catalogue so the chat can offer them."""
+    try:
+        files = sorted(f for f in os.listdir(AGENT_DIR) if f.endswith(".md"))
+    except OSError:
+        return
+    for f in files:
+        name, desc = f[:-3], ""
+        try:
+            head = open(os.path.join(AGENT_DIR, f), encoding="utf-8").read(4000)
+            m = re.search(r"^description:\s*(.+)$", head, re.M)
+            desc = m.group(1).strip()[:300] if m else ""
+        except OSError:
+            pass
+        if NAME_RX.match(name):
+            try:
+                api("POST", "/api/skills/sk_agent_" + re.sub(r"[^a-z0-9]", "_", name.lower()),
+                    {"name": name, "group": "Agent", "path": "~/.claude/agents/" + f, "desc": desc})
+            except (urllib.error.URLError, OSError):
+                pass
+
+
+def handle(msg):
+    mid, session = msg["_id"], msg["session"]
+    aid = "a_" + mid
+    api("PATCH", "/api/chat/" + mid, {"status": "running"})
+    sessions = load_sessions()
+    cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--append-system-prompt",
+           SYSTEM + (" This conversation is attached to console task %s." % msg["task_id"] if msg.get("task_id") else "")]
+    if session in sessions:
+        cmd += ["--resume", sessions[session]["id"]]
+        model = sessions[session].get("model", ""); agent = sessions[session].get("agent", "")
+    else:
+        sid = str(uuid.uuid4()); model = msg.get("model", "") if msg.get("model") in MODELS else ""
+        agent = str(msg.get("agent") or "")
+        if agent and not (NAME_RX.match(agent) and os.path.isfile(os.path.join(AGENT_DIR, agent + ".md"))):
+            raise ValueError("unknown agent %r" % agent[:40])
+        cmd += ["--session-id", sid]
+        sessions[session] = {"id": sid, "model": model, "agent": agent, "started": now()}
+        os.makedirs(STATE, mode=0o700, exist_ok=True)
+        with open(SESSIONS, "w") as f:
+            json.dump(sessions, f, indent=1)
+    if model:
+        cmd += ["--model", model]
+    if agent:
+        cmd += ["--agent", agent]
+    prompt = msg["text"]
+    to = msg.get("to_agent")
+    if isinstance(to, dict) and to.get("id"):
+        prompt = ("The operator is addressing one sub-agent you started earlier in this conversation: %s (type %s, id %s). "
+                  "Continue that same agent with SendMessage, pass it the message below unchanged, wait for its answer and "
+                  "relay the answer. If that agent can no longer be continued, say so instead of answering for it.\n\n%s"
+                  % (str(to.get("description", ""))[:120], str(to.get("type", ""))[:60], str(to.get("id"))[:80], prompt))
+    if os.environ.get("CHAT_PERMISSION_MODE"):
+        cmd += ["--permission-mode", os.environ["CHAT_PERMISSION_MODE"]]
+
+    doc = {"session": session, "role": "assistant", "text": "", "status": "streaming", "ts": now(),
+           "reply_to": mid, "steps": [], "model": model, "agents": []}
+    if agent:
+        doc["agent"] = agent
+    agents = {}  # tool_use id -> card
+
+    def card(tid):
+        return agents.get(tid)
+    if msg.get("task_id"):
+        doc["task_id"] = msg["task_id"]
+    save(aid, doc)
+    proc = subprocess.Popen(cmd, cwd=CWD, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace")
+    killer = threading.Timer(TIMEOUT, proc.kill); killer.start()
+    err_tail = []
+    threading.Thread(target=lambda: err_tail.extend(proc.stderr.read()[-600:].splitlines()), daemon=True).start()
+    proc.stdin.write(prompt); proc.stdin.close()
+    texts, final, failed, last = [], None, False, 0.0
+    try:
+        for line in proc.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            parent = ev.get("parent_tool_use_id")
+            if ev.get("type") == "assistant" and not parent:
+                for b in ev.get("message", {}).get("content", []):
+                    if b.get("type") == "text" and b.get("text", "").strip():
+                        texts.append(b["text"])
+                    elif b.get("type") == "tool_use":
+                        doc["steps"].append({"tool": b.get("name", ""), "summary": step_summary(b.get("name"), b.get("input"))})
+                        doc["steps"] = doc["steps"][-200:]
+                        if b.get("name") in ("Agent", "Task") and isinstance(b.get("input"), dict) and len(agents) < 40:
+                            i = b["input"]
+                            agents[b["id"]] = {"id": b["id"], "type": str(i.get("subagent_type") or "general-purpose")[:60],
+                                               "description": redact(str(i.get("description") or ""))[:160], "status": "running",
+                                               "steps": [], "started": now()}
+                            doc["agents"] = list(agents.values())
+            elif ev.get("type") == "assistant" and card(parent):
+                c = card(parent)
+                for b in ev.get("message", {}).get("content", []):
+                    if b.get("type") == "text" and b.get("text", "").strip():
+                        c["text"] = redact(b["text"])[-4000:]
+                    elif b.get("type") == "tool_use":
+                        c["steps"].append({"tool": b.get("name", ""), "summary": step_summary(b.get("name"), b.get("input"))})
+                        c["steps"] = c["steps"][-80:]
+            elif ev.get("type") == "system" and card(ev.get("tool_use_id")):
+                c = card(ev["tool_use_id"]); sub = ev.get("subtype")
+                if sub == "task_started" and ev.get("task_id"):
+                    c["id"] = str(ev["task_id"])  # the id SendMessage understands
+                elif sub == "task_progress" and ev.get("description"):
+                    c["now"] = redact(str(ev["description"]))[:160]
+                elif sub == "task_notification":
+                    c["status"] = "done" if ev.get("status") == "completed" else "failed"
+                    c["result"] = redact(str(ev.get("summary") or ""))[:6000]; c["ended"] = now(); c.pop("now", None)
+            elif ev.get("type") == "result":
+                final = ev.get("result"); failed = bool(ev.get("is_error"))
+            if time.time() - last > 1.0:
+                doc["text"] = "\n\n".join(texts); save(aid, doc); last = time.time()
+        proc.wait()
+    finally:
+        killer.cancel()
+    for c in agents.values():
+        if c["status"] == "running":
+            c["status"] = "done" if proc.returncode == 0 else "failed"; c.pop("now", None)
+    doc["text"] = final if isinstance(final, str) and final.strip() else "\n\n".join(texts)
+    ok = proc.returncode == 0 and not failed
+    doc["status"] = "done" if ok else "error"
+    if not ok:
+        doc["error"] = ("stopped after %ds" % TIMEOUT if proc.returncode in (-9, 137) else
+                        redact(" ".join(err_tail))[:400] or "claude exited with code %s" % proc.returncode)
+    save(aid, doc)
+    api("PATCH", "/api/chat/" + mid, {"status": "done" if ok else "error"})
+
+
+def main():
+    print("[bridge] %s -> claude -p (cwd %s); Ctrl+C to stop" % (BASE, CWD), flush=True)
+    down = False; published = False
+    while True:
+        try:
+            pending = api("GET", "/api/chat/pending")
+            if down:
+                print("[bridge] console is back", flush=True); down = False
+            if not published:
+                publish_agents(); published = True
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            if not down:
+                print("[bridge] console unreachable: %s" % e, flush=True); down = True
+            time.sleep(5); continue
+        for msg in pending:
+            print("[bridge] %s %s (%d chars)" % (now(), msg["_id"], len(msg.get("text", ""))), flush=True)
+            try:
+                handle(msg)
+            except Exception as e:  # one bad prompt must not stop the bridge
+                print("[bridge] failed: %r" % e, flush=True)
+                try:
+                    api("PATCH", "/api/chat/" + msg["_id"], {"status": "error"})
+                    save("a_" + msg["_id"], {"session": msg["session"], "role": "assistant", "text": "", "status": "error",
+                                             "ts": now(), "reply_to": msg["_id"], "error": "bridge: %s" % str(e)[:300]})
+                except Exception:
+                    pass
+        time.sleep(2)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(0)

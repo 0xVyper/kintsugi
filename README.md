@@ -64,3 +64,24 @@ verification status (`kb sync`).
 
 ## License
 MIT, see `LICENSE`.
+
+## Operation plan
+
+Each task can carry rules of engagement (`roe`) and an operation plan: objectives grouped by kill-chain phase, with
+priority, OPSEC level, acceptance criteria and dependencies. The server enforces the order: no objective starts without
+a RoE that has scope and an authorization reference, none starts before its prerequisites are closed, and none closes
+without an outcome. The schema follows Decepticon's RoE and OPPLAN (Apache-2.0). See `CONTRACT.md`.
+
+## Chat with your agent
+
+The **Operator** view is a chat. The page only stores messages; `chat_bridge.py`, which you run on the host, hands each
+pending prompt to Claude Code (`claude -p`) and writes the answer back, with the tool trail and one card per sub-agent
+the session starts. You can message a specific sub-agent from its card, or bind a new chat to one of your own agents
+(`~/.claude/agents/*.md`).
+
+    python3 chat_bridge.py                      # foreground
+    cp examples/artex-chat-bridge.service ~/.config/systemd/user/ && systemctl --user enable --now artex-chat-bridge
+
+The bridge runs Claude Code with your own settings and permissions, on your machine. Because a queued prompt becomes an
+agent action, the server refuses writes from other origins and requests with an unknown `Host` (`CONSOLE_HOSTS`), and
+the port must stay published on 127.0.0.1 only. Do not expose this console to a network.

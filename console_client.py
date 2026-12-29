@@ -99,6 +99,31 @@ class Task:
         """Timeline: ts (UTC Z), actor attacker|defender|tester|system, phase, claim OBS|MEAS|CODE|INF|HYP, text."""
         return put("timeline", self._id("tl", local), dict(f, task_id=self.tid))
 
+    def roe(self, **f):
+        """Rules of engagement, one per task: engagement_name, client, engagement_type external|internal|hybrid|
+        assumed-breach|lab, start_date/end_date, testing_window, in_scope/out_of_scope [{target,type,notes}],
+        permitted_actions[], prohibited_actions[], authorization_reference, data_handling, escalation_contacts[],
+        cleanup_required. No objective can start without in_scope and authorization_reference."""
+        return put("roe", "roe_" + self.ns, dict(f, task_id=self.tid))
+
+    def objective(self, local, **f):
+        """Operation-plan node: ref (OBJ-001), title, phase recon|initial-access|post-exploit|c2|exfiltration|reporting,
+        priority P1..P4, opsec loud|standard|careful|quiet|silent, description, acceptance_criteria[], mitre[],
+        blocked_by[] (objective ids), parent_id, agent, model. Status moves with objective_status()."""
+        return put("objectives", self._id("obj", local), dict(f, task_id=self.tid), merge=True)
+
+    def objective_status(self, oid, status, **f):
+        """pending|in-progress|completed|blocked|cancelled. completed needs outcome (finding|no-finding|objective-met|
+        inconclusive|infrastructure-error|scope-refused|invalidated); outcome finding needs finding_ids."""
+        return put("objectives", oid, dict(f, status=status), merge=True)
+
+    def ready(self):
+        """Objectives whose dependencies are all completed/cancelled and that are still pending: the frontier."""
+        objs = _req("GET", "/api/tasks/%s/bundle" % self.tid)["objectives"]
+        st = {o["_id"]: o.get("status", "pending") for o in objs}
+        return [o for o in objs if o.get("status", "pending") == "pending"
+                and all(st.get(d) in ("completed", "cancelled") for d in o.get("blocked_by", []))]
+
     def link(self, finding_id, command_ids=(), evidence_ids=()):
         cur = _req("GET", "/api/tasks/%s/bundle" % self.tid)
         f = next(x for x in cur["findings"] if x["_id"] == finding_id)

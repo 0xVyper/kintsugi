@@ -46,3 +46,38 @@ The server refuses JWTs, PEM keys, AKIA..., sk-... in any field, and `password/s
 - `POST /api/<coll>/<id>` replaces the document · `PATCH` merges · `DELETE /api/tasks/<id>?cascade=1` deletes the task and everything in it.
 - Exports: `GET /api/export/iocs.csv?status=active,watch&min_conf=medium&defang=1&task=<id>`, `/api/export/iocs.stix.json` (STIX 2.1, TLP as statement marking), `/api/export/navigator.json?task=<id>` (ATT&CK Navigator layer, 0 none … 3 prevention).
 - UI: `#dashboard` (offense), `#defense`, `#task/<id>/<tab>`. Offense tabs: overview, sessions, exploration, findings, defense, evidence, retests, credentials, assets, activity, report. Defense tabs: overview, timeline, chain, defense, iocs, findings, evidence, activity, report.
+
+## Operation plan (`roe`, `objectives`)
+
+Modelled on the RoE and OPPLAN schemas of Decepticon (https://github.com/BitterSecurity/Decepticon, Apache-2.0).
+
+- `roe`: one per task (`t.roe(...)`). `engagement_name`, `engagement_type` (external, internal, hybrid,
+  assumed-breach, lab), `client`, `start_date`, `end_date`, `testing_window`, `in_scope` and `out_of_scope`
+  (`[{target, type, notes}]`), `permitted_actions`, `prohibited_actions`, `authorization_reference`,
+  `data_handling`, `escalation_contacts`, `cleanup_required`.
+- `objectives`: `t.objective(local, ref="OBJ-001", title, phase, ...)`. `phase`: recon, initial-access,
+  post-exploit, c2, exfiltration, reporting. `status`: pending, in-progress, completed, blocked, cancelled.
+  `priority` P1..P4. `opsec`: loud, standard, careful, quiet, silent. Also `description`,
+  `acceptance_criteria[]`, `mitre[]`, `opsec_notes`, `blocked_by[]`, `parent_id`, `agent`, `model`,
+  `finding_ids[]`, `evidence_ids[]`, `command_ids[]`, `notes`.
+- The server refuses (422): starting or completing an objective when the task has no `roe` with `in_scope`
+  and `authorization_reference`; starting one whose `blocked_by` objectives are still open; `completed`
+  without `outcome` (finding, no-finding, objective-met, inconclusive, infrastructure-error, scope-refused,
+  invalidated); outcome `finding` without `finding_ids`; completing a parent with open children.
+- Lint: plan without roe (error); task done with open objectives; objective closed as finding or
+  objective-met without linked proof.
+- `t.ready()` lists the frontier (pending objectives whose prerequisites are closed).
+
+## Chat (`chat`) and the host bridge
+
+The chat view only stores records; `chat_bridge.py`, run on the host by the operator, hands pending prompts
+to `claude -p` and writes the answers back. Record: `session`, `role` (user, assistant, system), `text`,
+`status` (user: pending, running, done, error; assistant: streaming, done, error), `ts`, optional `task_id`,
+`reply_to`, `steps[{tool, summary}]`, `model`, `error`. `GET /api/chat/pending` is what the bridge polls.
+Answers that look like they contain a secret are redacted before they are stored.
+
+## Browser guard
+
+Every request must carry a `Host` in `CONSOLE_HOSTS` (default `127.0.0.1:8899`, `localhost:8899`). Writes with a foreign `Origin`, a cross-site `Sec-Fetch-Site`, or a body that is not
+`application/json` are refused. The reason: a page on another site must not be able to queue a prompt for
+the bridge. Keep the port published on 127.0.0.1 only.

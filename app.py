@@ -18,9 +18,10 @@ import psycopg2
 from psycopg2.extras import Json
 
 COLLS = ["tasks", "findings", "evidence", "assets", "activity", "nodes", "edges", "commands",
-         "skills", "retests", "credentials", "reports", "detections", "iocs", "timeline", "actors"]
+         "skills", "retests", "credentials", "reports", "detections", "iocs", "timeline", "actors",
+         "objectives", "roe", "chat"]
 TASK_SCOPED = ["findings", "evidence", "activity", "nodes", "edges", "commands", "retests", "credentials", "reports",
-               "detections", "iocs", "timeline"]
+               "detections", "iocs", "timeline", "objectives", "roe"]
 TACTICS = ["reconnaissance", "resource-development", "initial-access", "execution", "persistence", "privilege-escalation",
            "defense-evasion", "credential-access", "discovery", "lateral-movement", "collection", "command-and-control",
            "exfiltration", "impact"]
@@ -53,6 +54,18 @@ ENUMS = {
     ("timeline", "phase"): {"preparation", "attack", "detection", "analysis", "containment", "eradication", "recovery", "post-incident"},
     ("timeline", "claim"): {"OBS", "MEAS", "CODE", "INF", "HYP"},
     ("timeline", "tactic"): set(TACTICS),
+    # operation plan (objective DAG + rules of engagement), modelled on Decepticon's OPPLAN/RoE (Apache-2.0)
+    ("objectives", "phase"): {"recon", "initial-access", "post-exploit", "c2", "exfiltration", "reporting"},
+    ("objectives", "status"): {"pending", "in-progress", "completed", "blocked", "cancelled"},
+    ("objectives", "priority"): {"P1", "P2", "P3", "P4"},
+    ("objectives", "opsec"): {"loud", "standard", "careful", "quiet", "silent"},
+    ("objectives", "c2_tier"): {"interactive", "short-haul", "long-haul"},
+    ("objectives", "outcome"): {"finding", "no-finding", "objective-met", "inconclusive", "infrastructure-error",
+                                "scope-refused", "invalidated"},
+    ("roe", "engagement_type"): {"external", "internal", "hybrid", "assumed-breach", "lab"},
+    ("chat", "role"): {"user", "assistant", "system"},
+    ("chat", "status"): {"pending", "running", "streaming", "done", "error"},
+    ("chat", "model"): {"", "haiku", "sonnet", "opus"},
     ("actors", "attribution"): {"cluster", "actor", "sponsor"},
     ("actors", "confidence"): {"high", "medium", "low"},
     ("actors", "tlp"): {"RED", "AMBER+STRICT", "AMBER", "GREEN", "CLEAR"},
@@ -348,6 +361,78 @@ def validate(cur, coll, rid, d):
                 errs.append("technique %r is not an ATT&CK id" % t)
         if d.get("source_score") and not re.fullmatch(r"[A-F][1-6]", str(d["source_score"])):
             errs.append("source_score must be Admiralty code like B2")
+    elif coll == "objectives":
+        for f in ("ref", "title", "phase"):
+            if not d.get(f):
+                errs.append("objective needs %s" % f)
+        d.setdefault("status", "pending"); d.setdefault("opsec", "standard")
+        if not d.get("acceptance_criteria"):
+            warns.append("objective without acceptance_criteria cannot be judged complete")
+        for t in d.get("mitre", []):
+            if not TECH_RX.match(str(t)):
+                errs.append("technique %r is not an ATT&CK id" % t)
+        deps = [x for x in list(d.get("blocked_by", [])) + ([d["parent_id"]] if d.get("parent_id") else []) if x]
+        if rid in deps:
+            errs.append("objective cannot depend on itself")
+        open_deps = []
+        for dep in deps:
+            o = get_one(cur, "objectives", dep)
+            if o is None or o.get("task_id") != d.get("task_id"):
+                errs.append("blocked_by/parent_id %r is not an objective of this task" % dep)
+            elif dep in d.get("blocked_by", []) and o.get("status") not in ("completed", "cancelled"):
+                open_deps.append(o.get("ref") or dep)
+        if open_deps and d.get("status") in ("in-progress", "completed"):
+            errs.append("objective is still waiting on %s" % ", ".join(open_deps))
+        if d.get("status") == "completed":
+            if not d.get("outcome"):
+                errs.append("completed objective needs outcome")
+            if d.get("outcome") == "finding" and not d.get("finding_ids"):
+                errs.append("outcome 'finding' needs finding_ids")
+            cur.execute("SELECT data->>'ref' FROM console.objectives WHERE data->>'parent_id' = %s "
+                        "AND coalesce(data->>'status','pending') NOT IN ('completed','cancelled')", (rid,))
+            kids = [r[0] for r in cur.fetchall()]
+            if kids:
+                errs.append("children still open: %s" % ", ".join(k or "?" for k in kids))
+        if d.get("status") in ("in-progress", "completed") and d.get("task_id"):
+            cur.execute("SELECT data FROM console.roe WHERE data->>'task_id' = %s LIMIT 1", (d["task_id"],))
+            r = cur.fetchone()
+            if not r:
+                errs.append("no rules of engagement for this task: record roe before working an objective")
+            elif not r[0].get("in_scope") or not r[0].get("authorization_reference"):
+                errs.append("roe needs in_scope and authorization_reference before working an objective")
+    elif coll == "roe":
+        for f in ("engagement_name", "engagement_type"):
+            if not d.get(f):
+                errs.append("roe needs %s" % f)
+        if d.get("task_id"):
+            cur.execute("SELECT id FROM console.roe WHERE data->>'task_id' = %s AND id <> %s", (d["task_id"], rid))
+            if cur.fetchone():
+                errs.append("this task already has a roe record")
+        for side in ("in_scope", "out_of_scope"):
+            for e in d.get(side, []):
+                if not isinstance(e, dict) or not e.get("target"):
+                    errs.append("%s entries need target (and type)" % side)
+        if not d.get("in_scope"):
+            warns.append("roe without in_scope: no objective can start")
+        if not d.get("authorization_reference"):
+            warns.append("roe without authorization_reference: no objective can start")
+        if not d.get("prohibited_actions"):
+            warns.append("roe without prohibited_actions")
+    elif coll == "chat":
+        for f in ("session", "role", "text"):
+            if d.get(f) in (None, "") and not (f == "text" and d.get("role") == "assistant"):
+                errs.append("chat message needs %s" % f)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(d.get("session", ""))):
+            errs.append("session must be [A-Za-z0-9_-]{1,64}")
+        if len(str(d.get("text", ""))) > 200000:
+            errs.append("text too long")
+        if d.get("task_id"):
+            t = resolve_task(cur, d["task_id"])
+            if not t:
+                errs.append("task_id %r does not exist" % d["task_id"])
+            else:
+                d["task_id"] = t
+        d.setdefault("status", "pending" if d.get("role") == "user" else "done")
     return d, errs, warns
 
 
@@ -419,6 +504,16 @@ def lint(state, only_task=None):
             issues.append(("warn", tid, "graph has no begin node"))
         if t.get("status") == "done" and not mine["reports"]:
             issues.append(("warn", tid, "task done without report"))
+        objs = mine["objectives"]
+        if objs and not mine["roe"]:
+            issues.append(("error", tid, "operation plan without rules of engagement"))
+        left = [o.get("ref") or o["_id"] for o in objs if o.get("status") in ("pending", "in-progress", "blocked")]
+        if t.get("status") == "done" and left:
+            issues.append(("warn", tid, "task done with open objectives: %s" % ", ".join(left)))
+        for o in objs:
+            if o.get("status") == "completed" and o.get("outcome") in ("finding", "objective-met") \
+                    and not (o.get("finding_ids") or o.get("evidence_ids") or o.get("command_ids")):
+                issues.append(("warn", o["_id"], "objective %s closed without linked proof" % (o.get("ref") or "")))
         for cr in mine["credentials"]:
             if cr.get("status") == "to_revoke":
                 issues.append(("info", cr["_id"], "credential still to revoke"))
@@ -585,7 +680,26 @@ def report_md(state, tid):
     return "\n".join(L)
 
 
+ALLOWED_HOSTS = set(h.strip().lower() for h in os.environ.get(
+    "CONSOLE_HOSTS", "127.0.0.1:8899,localhost:8899").split(",") if h.strip())
+
+
 class H(BaseHTTPRequestHandler):
+    def _guard(self, write, body=True):
+        """Refuse DNS rebinding (unknown Host) and cross-site browser writes (foreign Origin / non-JSON body)."""
+        host = (self.headers.get("Host") or "").lower()
+        if host not in ALLOWED_HOSTS:
+            self._send(403, {"error": "host not allowed"}); return False
+        if write:
+            origin = self.headers.get("Origin")
+            if origin is not None and origin.lower().split("://", 1)[-1] not in ALLOWED_HOSTS:
+                self._send(403, {"error": "cross-site write refused"}); return False
+            if self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+                self._send(403, {"error": "cross-site write refused"}); return False
+            if body and (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "Content-Type must be application/json"}); return False
+        return True
+
     def _send(self, code, body, ctype="application/json"):
         if not isinstance(body, (bytes, str)):
             body = json.dumps(body, ensure_ascii=False)
@@ -603,7 +717,16 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         parts = self._parts()
+        if not self._guard(False):
+            return
         try:
+            if p == "/api/chat/pending":  # what the host bridge polls: oldest first
+                c = connect(); cur = c.cursor()
+                cur.execute("SELECT id, data FROM console.chat WHERE data->>'role' = 'user' "
+                            "AND data->>'status' = 'pending' ORDER BY updated_at LIMIT 20")
+                rows = [dict(r[1], _id=r[0]) for r in cur.fetchall()]
+                cur.close(); c.close()
+                self._send(200, rows); return
             if p in ("/", "/index.html"):
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
                     self._send(200, f.read(), "text/html; charset=utf-8"); return
@@ -635,19 +758,9 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(500, {"error": str(e)})
 
-    def _same_origin(self):
-        """Blocks cross-site writes (CSRF) from any page open in the browser. Scripts
-        (console_client, curl, kb sync) send no Origin header and are allowed."""
-        origin = self.headers.get("Origin")
-        if self.headers.get("Sec-Fetch-Site") == "cross-site":
-            return False
-        if not origin:
-            return True
-        return origin.split("://", 1)[-1] == self.headers.get("Host", "")
-
     def _write(self, merge):
-        if not self._same_origin():
-            self._send(403, {"error": "cross-origin write refused"}); return
+        if not self._guard(True):
+            return
         parts = self._parts()
         if len(parts) == 3 and parts[0] == "api" and parts[1] in COLLS:
             try:
@@ -668,8 +781,8 @@ class H(BaseHTTPRequestHandler):
         self._write(merge=True)
 
     def do_DELETE(self):
-        if not self._same_origin():
-            self._send(403, {"error": "cross-origin write refused"}); return
+        if not self._guard(True, body=False):
+            return
         parts = self._parts()
         if len(parts) == 3 and parts[0] == "api" and parts[1] in COLLS:
             try:

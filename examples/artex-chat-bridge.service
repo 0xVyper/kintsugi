@@ -1,0 +1,13 @@
+[Unit]
+Description=artex-console chat bridge (hands console prompts to Claude Code)
+After=default.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/artex-console/chat_bridge.py
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
