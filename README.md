@@ -88,6 +88,19 @@ The bridge runs Claude Code with your own settings and permissions, on your mach
 agent action, the server refuses writes from other origins and requests with an unknown `Host` (`CONSOLE_HOSTS`), and
 the port must stay published on 127.0.0.1 only. Do not expose this console to a network.
 
+## Protected exit (required)
+
+kintsugi only works behind Whonix or Mullvad. `netguard.py` checks it, and there is no override:
+
+- **whonix**: the bridge runs inside a Whonix Workstation and the Tor check confirms the exit;
+- **mullvad**: lockdown mode is on (`mullvad lockdown-mode set on`) and the exit is a Mullvad server.
+
+Without one of these the chat bridge refuses every prompt and ends a run that loses protection. Start anything else that talks to a target through
+`python3 netguard.py run -- <command>`.
+
+Limits: the check is periodic, so the real leak protection is Mullvad lockdown mode or Whonix itself. It does not
+cover commands you start by hand outside `netguard.py`.
+
 ## Red-team kit for Claude Code (`kit/`)
 
 Fourteen `rt-*` sub-agents, three skills (engagement orchestration, a seven-question finding gate, attack paths as

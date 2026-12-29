@@ -12,8 +12,13 @@ Environment:
     CHAT_CWD               working directory for Claude Code, default the home directory
     CHAT_PERMISSION_MODE   passed as --permission-mode when set; unset = your own Claude Code settings
     CHAT_TIMEOUT           seconds per prompt, default 1800
+
+Nothing runs unless netguard.py confirms Whonix or Mullvad; a run in progress is ended if that is lost.
 """
 import json, os, re, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # the service runs python -I
+import netguard
 
 BASE = os.environ.get("CONSOLE_URL", "http://127.0.0.1:8899").rstrip("/")
 CWD = os.environ.get("CHAT_CWD", os.path.expanduser("~"))
@@ -110,6 +115,12 @@ def publish_agents():
 def handle(msg):
     mid, session = msg["_id"], msg["session"]
     aid = "a_" + mid
+    safe, _, why = netguard.status()
+    if not safe:  # refuse before claude is even started
+        save(aid, {"session": session, "role": "assistant", "text": "", "status": "error", "ts": now(), "reply_to": mid,
+                   "error": "blocked: kintsugi only runs behind Whonix or Mullvad (%s)" % why})
+        api("PATCH", "/api/chat/" + mid, {"status": "error"})
+        return
     api("PATCH", "/api/chat/" + mid, {"status": "running"})
     sessions = load_sessions()
     cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--append-system-prompt",
@@ -156,6 +167,16 @@ def handle(msg):
                             text=True, encoding="utf-8", errors="replace")
     killer = threading.Timer(TIMEOUT, proc.kill); killer.start()
     cancelled = threading.Event()
+    exposed = []
+
+    def watch_exit():  # protection lost mid-run: kill at once
+        while proc.poll() is None:
+            safe, _, why = netguard.status()
+            if not safe and proc.poll() is None:
+                exposed.append(why); proc.kill()
+                return
+            time.sleep(5)
+    threading.Thread(target=watch_exit, daemon=True).start()
 
     def watch_cancel():  # the operator pressed stop: end this run, keep what was written so far
         while proc.poll() is None:
@@ -229,8 +250,10 @@ def handle(msg):
     doc["text"] = final if isinstance(final, str) and final.strip() else "\n\n".join(texts)
     ok = proc.returncode == 0 and not failed
     doc["status"] = "done" if ok else "error"
+    if exposed:
+        ok, doc["status"] = False, "error"
     if not ok:
-        doc["error"] = ("stopped after %ds" % TIMEOUT if proc.returncode in (-9, 137) else
+        doc["error"] = "blocked: protection lost during the run (%s)" % exposed[0] if exposed else ("stopped after %ds" % TIMEOUT if proc.returncode in (-9, 137) else
                         redact(" ".join(err_tail))[:400] or "claude exited with code %s" % proc.returncode)
     save(aid, doc)
     api("PATCH", "/api/chat/" + mid, {"status": "done" if ok else "error"})
@@ -239,6 +262,7 @@ def handle(msg):
 def main():
     print("[bridge] %s -> claude -p (cwd %s); Ctrl+C to stop" % (BASE, CWD), flush=True)
     down = False; published = False
+    print("[bridge] egress: %s" % netguard.status()[2], flush=True)
     while True:
         try:
             pending = api("GET", "/api/chat/pending")

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Fail-closed egress guard: kintsugi only works behind Whonix or Mullvad.
+
+    python3 netguard.py                 # print the state; exit 0 only when protected
+    python3 netguard.py run -- CMD...   # run CMD only when protected
+
+Accepted:
+  whonix   this process runs inside a Whonix Workstation AND the Tor check confirms the exit
+  mullvad  Mullvad lockdown mode (kill switch) is on AND the exit check confirms a Mullvad server
+Anything else, including a check that fails or times out, counts as unprotected. There is no override.
+"""
+import json, os, subprocess, sys, urllib.request
+
+WHONIX_MARKER = "/usr/share/anon-ws-base-files/workstation"
+
+
+def _json(url):
+    with urllib.request.urlopen(url, timeout=15) as r:
+        return json.loads(r.read())
+
+
+def _lockdown_on():
+    out = subprocess.run(["mullvad", "lockdown-mode", "get"], capture_output=True, text=True, timeout=10)
+    return out.returncode == 0 and out.stdout.strip().lower().endswith(": on")
+
+
+def status():
+    """(ok, mode, reason). Never raises."""
+    try:
+        if os.path.exists(WHONIX_MARKER):
+            if _json("https://check.torproject.org/api/ip").get("IsTor") is True:
+                return True, "whonix", "inside a Whonix Workstation, exit is Tor"
+            return False, "", "inside Whonix but the Tor check did not confirm the exit"
+        try:
+            locked = _lockdown_on()
+        except FileNotFoundError:
+            return False, "", "not inside a Whonix Workstation and Mullvad is not installed"
+        if not locked:
+            return False, "", "Mullvad lockdown mode is off (mullvad lockdown-mode set on)"
+        if _json("https://am.i.mullvad.net/json").get("mullvad_exit_ip") is True:
+            return True, "mullvad", "lockdown mode on, exit is a Mullvad server"
+        return False, "", "the exit address is not a Mullvad server"
+    except Exception as e:  # any failure means unprotected
+        return False, "", "could not verify the exit: %s" % type(e).__name__
+
+
+def main(argv):
+    ok, mode, reason = status()
+    print("[netguard] %s: %s" % (mode or "BLOCKED", reason), file=sys.stderr)
+    if ok and argv[:1] == ["run"]:
+        cmd = argv[2:] if argv[1:2] == ["--"] else argv[1:]
+        os.execvp(cmd[0], cmd)
+    return 0 if ok else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
