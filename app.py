@@ -64,7 +64,7 @@ ENUMS = {
                                 "scope-refused", "invalidated"},
     ("roe", "engagement_type"): {"external", "internal", "hybrid", "assumed-breach", "lab"},
     ("chat", "role"): {"user", "assistant", "system"},
-    ("chat", "status"): {"pending", "running", "streaming", "done", "error"},
+    ("chat", "status"): {"pending", "running", "streaming", "done", "error", "cancelled"},
     ("chat", "model"): {"", "haiku", "sonnet", "opus"},
     ("actors", "attribution"): {"cluster", "actor", "sponsor"},
     ("actors", "confidence"): {"high", "medium", "low"},
@@ -720,10 +720,17 @@ class H(BaseHTTPRequestHandler):
         if not self._guard(False):
             return
         try:
+            if p == "/api/chat/active":  # the bridge reads this: prompts in flight, with their cancel flag
+                c = connect(); cur = c.cursor()
+                cur.execute("SELECT id, data->>'status', coalesce(data->>'cancel','') FROM console.chat "
+                            "WHERE data->>'status' IN ('pending','running','streaming')")
+                rows = [{"_id": r[0], "status": r[1], "cancel": r[2] == "true"} for r in cur.fetchall()]
+                cur.close(); c.close()
+                self._send(200, rows); return
             if p == "/api/chat/pending":  # what the host bridge polls: oldest first
                 c = connect(); cur = c.cursor()
                 cur.execute("SELECT id, data FROM console.chat WHERE data->>'role' = 'user' "
-                            "AND data->>'status' = 'pending' ORDER BY updated_at LIMIT 20")
+                            "AND data->>'status' = 'pending' AND coalesce(data->>'cancel','') <> 'true' ORDER BY updated_at LIMIT 20")
                 rows = [dict(r[1], _id=r[0]) for r in cur.fetchall()]
                 cur.close(); c.close()
                 self._send(200, rows); return

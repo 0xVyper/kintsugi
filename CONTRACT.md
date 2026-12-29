@@ -73,7 +73,7 @@ Modelled on the RoE and OPPLAN schemas of Decepticon (https://github.com/BitterS
 The chat view only stores records; `chat_bridge.py`, run on the host by the operator, hands pending prompts
 to `claude -p` and writes the answers back. Record: `session`, `role` (user, assistant, system), `text`,
 `status` (user: pending, running, done, error; assistant: streaming, done, error), `ts`, optional `task_id`,
-`reply_to`, `steps[{tool, summary}]`, `model`, `error`. `GET /api/chat/pending` is what the bridge polls.
+`reply_to`, `steps[{tool, summary}]`, `model`, `error`. `GET /api/chat/pending` is what the bridge polls. To stop a prompt, `PATCH /api/chat/<user message id>` with `{"cancel": true}`: the bridge ends the run and both records become `cancelled`, keeping the partial output.
 Answers that look like they contain a secret are redacted before they are stored.
 
 ## Browser guard

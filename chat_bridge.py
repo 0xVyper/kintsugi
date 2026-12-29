@@ -155,6 +155,21 @@ def handle(msg):
     proc = subprocess.Popen(cmd, cwd=CWD, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding="utf-8", errors="replace")
     killer = threading.Timer(TIMEOUT, proc.kill); killer.start()
+    cancelled = threading.Event()
+
+    def watch_cancel():  # the operator pressed stop: end this run, keep what was written so far
+        while proc.poll() is None:
+            try:
+                if any(r["_id"] == mid and r["cancel"] for r in api("GET", "/api/chat/active")):
+                    cancelled.set(); proc.terminate()
+                    time.sleep(3)
+                    if proc.poll() is None:
+                        proc.kill()
+                    return
+            except (urllib.error.URLError, OSError, ValueError):
+                pass
+            time.sleep(1)
+    threading.Thread(target=watch_cancel, daemon=True).start()
     err_tail = []
     threading.Thread(target=lambda: err_tail.extend(proc.stderr.read()[-600:].splitlines()), daemon=True).start()
     proc.stdin.write(prompt); proc.stdin.close()
@@ -179,6 +194,7 @@ def handle(msg):
                                                "description": redact(str(i.get("description") or ""))[:160], "status": "running",
                                                "steps": [], "started": now()}
                             doc["agents"] = list(agents.values())
+                            last = 0.0  # show the new card now, not at the next tick
             elif ev.get("type") == "assistant" and card(parent):
                 c = card(parent)
                 for b in ev.get("message", {}).get("content", []):
@@ -190,12 +206,12 @@ def handle(msg):
             elif ev.get("type") == "system" and card(ev.get("tool_use_id")):
                 c = card(ev["tool_use_id"]); sub = ev.get("subtype")
                 if sub == "task_started" and ev.get("task_id"):
-                    c["id"] = str(ev["task_id"])  # the id SendMessage understands
+                    c["id"] = str(ev["task_id"])  # the id SendMessage understands; last = 0.0
                 elif sub == "task_progress" and ev.get("description"):
                     c["now"] = redact(str(ev["description"]))[:160]
                 elif sub == "task_notification":
                     c["status"] = "done" if ev.get("status") == "completed" else "failed"
-                    c["result"] = redact(str(ev.get("summary") or ""))[:6000]; c["ended"] = now(); c.pop("now", None)
+                    c["result"] = redact(str(ev.get("summary") or ""))[:6000]; c["ended"] = now(); c.pop("now", None); last = 0.0
             elif ev.get("type") == "result":
                 final = ev.get("result"); failed = bool(ev.get("is_error"))
             if time.time() - last > 1.0:
@@ -206,6 +222,10 @@ def handle(msg):
     for c in agents.values():
         if c["status"] == "running":
             c["status"] = "done" if proc.returncode == 0 else "failed"; c.pop("now", None)
+    if cancelled.is_set():
+        doc["text"] = "\n\n".join(texts); doc["status"] = "cancelled"; doc["agents"] = list(agents.values())
+        save(aid, doc); api("PATCH", "/api/chat/" + mid, {"status": "cancelled"})
+        return
     doc["text"] = final if isinstance(final, str) and final.strip() else "\n\n".join(texts)
     ok = proc.returncode == 0 and not failed
     doc["status"] = "done" if ok else "error"
@@ -226,6 +246,12 @@ def main():
                 print("[bridge] console is back", flush=True); down = False
             if not published:
                 publish_agents(); published = True
+                for r in api("GET", "/api/chat/active"):  # nothing can be in flight when the bridge starts
+                    if r["status"] in ("running", "streaming"):
+                        api("PATCH", "/api/chat/" + r["_id"], {"status": "error", "error": "interrupted: the bridge restarted"})
+            for r in api("GET", "/api/chat/active"):
+                if r["status"] == "pending" and r["cancel"]:
+                    api("PATCH", "/api/chat/" + r["_id"], {"status": "cancelled"})
         except (urllib.error.URLError, OSError, ValueError) as e:
             if not down:
                 print("[bridge] console unreachable: %s" % e, flush=True); down = True

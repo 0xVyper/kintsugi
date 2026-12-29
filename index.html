@@ -294,6 +294,8 @@
   .cmsg.user .cbody{border:1px solid var(--border);border-left:2px solid var(--acc);background:var(--card);padding:9px 13px;white-space:pre-wrap;overflow-wrap:anywhere}
   .cmsg.system .cbody{color:var(--muted-fg);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
   .cstate{font-size:11.5px;color:var(--muted-fg);margin-top:6px}
+  .cstate.stopped{border-left:2px solid var(--line2);padding-left:10px;color:var(--soft)} .btn[hidden]{display:none} #cStop{border-color:var(--acc)}
+  .newver{display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 14px;border-bottom:1px solid var(--acc);background:var(--card);font-size:12px} .newver[hidden]{display:none}
   .cempty{color:var(--muted-fg);padding:14vh 0 0;max-width:560px!important} .cempty h2{font:800 20px/1.3 var(--font-disp);color:var(--fg);margin:0 0 8px}
   .trail{margin:0 0 9px;font-size:11.5px;color:var(--muted-fg)} .trail summary{cursor:pointer;width:max-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .trail summary:hover{color:var(--fg)}
   .trail ol{list-style:none;margin:6px 0 0;padding:0 0 0 12px;border-left:1px solid var(--line2);max-height:260px;overflow-y:auto} .trail li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:2px 0;overflow-wrap:anywhere} .trail li b{color:var(--soft);font-weight:500}
@@ -372,6 +374,7 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
       </button>
     </header>
+    <div class="newver" id="newVer" role="status" hidden><span>This page was updated. Reload to use the new version; what you typed is kept.</span><button class="btn" id="newVerBtn">Reload</button></div>
     <div id="content"><div class="page" id="view"></div></div>
   </div>
 </div>
@@ -1303,17 +1306,18 @@
   function draft(s){ return chatDraft[s]=chatDraft[s]||{text:"",task:null,model:"",agent:"",to:null}; }
   function chatSessions(){
     var by={}; state.chat.forEach(function(m){ var s=m.session||"—"; (by[s]=by[s]||[]).push(m); });
-    return Object.keys(by).map(function(id){ var l=chatOrder(by[id]), u=l.filter(function(m){return m.role==="user";}); return {id:id, msgs:l, first:u[0], last:Math.max.apply(null,l.map(tsOf)), task:u.length?u[u.length-1].task_id:null, agent:(u[0]&&u[0].agent)||"", busy:l.some(function(m){return chatActive(m)&&m.status!=="pending";})?"working":l.some(chatActive)?"queued":""}; }).sort(function(a,b){return b.last-a.last;});
+    return Object.keys(by).map(function(id){ var l=chatOrder(by[id]), u=l.filter(function(m){return m.role==="user";}); return {id:id, msgs:l, first:u[0], last:Math.max.apply(null,l.map(tsOf)), task:u.length?u[u.length-1].task_id:null, agent:(u[0]&&u[0].agent)||"", busy:l.some(isStopping)?"stopping":l.some(function(m){return chatActive(m)&&m.status!=="pending";})?"working":l.some(chatActive)?"queued":""}; }).sort(function(a,b){return b.last-a.last;});
   }
   // an answer sits under the prompt it replies to, even if another prompt was queued meanwhile
   function chatOrder(l){ function k(m){ var u=m.role==="assistant"&&m.reply_to&&byId(l,m.reply_to); return u?[tsOf(u),1,tsOf(m)]:[tsOf(m),0,0]; }
     return l.map(function(m){return {m:m,k:k(m)};}).sort(function(a,b){ return a.k[0]-b.k[0]||a.k[1]-b.k[1]||a.k[2]-b.k[2]||(a.m._id<b.m._id?-1:1); }).map(function(x){return x.m;}); }
   function chatActive(m){ return m.role==="user"?(m.status==="pending"||m.status==="running"):(m.role==="assistant"&&m.status==="streaming"); }
   // ---------- sub-agents ----------
-  var AGST={ running:["Running","blue"], done:["Done","green"], failed:["Failed","red"], ended:["No final status","slate"] };
+  var AGST={ running:["Running","blue"], done:["Done","green"], failed:["Failed","red"], stopped:["Stopped","neutral"], ended:["No final status","slate"] };
   var agentView=null;
   // an agent still marked running after its answer closed never reported back
-  function agStatus(a,m){ return a.status==="running"&&m.status!=="streaming"?"ended":(a.status||"running"); }
+  // on cancel the bridge marks whatever was still running as failed, without an end time: those were stopped, not failed
+  function agStatus(a,m){ if(m.status==="cancelled"&&(a.status==="running"||!a.status||(a.status==="failed"&&!a.ended))) return "stopped"; return a.status==="running"&&m.status!=="streaming"?"ended":(a.status||"running"); }
   function agDur(a,m){ var s=Date.parse(a.started), e=Date.parse(a.ended); if(isNaN(s)) return ""; if(isNaN(e)){ if(agStatus(a,m)!=="running") return ""; e=Date.now(); } return fmtDur(Math.max(0,(e-s)/1000)); }
   function agentsOf(m){ return arr(m.agents).filter(function(a){return a&&typeof a==="object";}); }
   function sessAgents(msgs){ var l=[]; msgs.forEach(function(m){ agentsOf(m).forEach(function(a,i){ l.push({a:a,m:m,i:i}); }); });
@@ -1345,6 +1349,16 @@
     Array.prototype.some.call(root.querySelectorAll("[data-fk]"),function(el){ if(el.getAttribute("data-fk")===k){ el.focus({preventScroll:true}); return true; } return false; }); }
   function msgAgent(mid,i){ var f=findAgent(mid,i); if(!f) return; if(chatSess!==f.m.session) openSess(f.m.session);
     draft(f.m.session).to={mid:mid,i:i,id:f.a.id,type:f.a.type||"agent",description:f.a.description||""}; closeDrawer(); updateChat(); document.getElementById("cText").focus(); }
+  var chatStop={}, chatStopErr={};
+  function isStopping(m){ return chatActive(m)&&(m.cancel===true||!!chatStop[m._id]); }
+  function inFlight(s){ return state.chat.filter(function(m){return m.session===s&&m.role==="user"&&chatActive(m);}); }
+  function stopChat(){
+    var s=chatSess, l=inFlight(s).filter(function(m){return !isStopping(m);}); if(!l.length) return false;
+    delete chatStopErr[s];
+    l.forEach(function(m){ var id=m._id; chatStop[id]=Date.now();
+      api("PATCH","chat/"+encodeURIComponent(id),{cancel:true}).then(function(){ pollRev(); }).catch(function(e){ delete chatStop[id]; chatStopErr[s]=e.message; if(chatSess===s) updateChat(); }); });
+    updateChat(); return true;
+  }
   function chatBusy(){ return state.chat.filter(function(m){return m.role==="user"&&chatActive(m);}).length; }
 
   // Markdown subset. Text is untrusted: every leaf goes through esc() and only fixed tags are added around it.
@@ -1375,17 +1389,21 @@
   function chatMsgHtml(m, msgs, bound){
     var reply=m.role==="user"&&msgs.filter(function(x){return x.role==="assistant"&&x.reply_to===m._id;})[0], who={user:"You",assistant:"Assistant",system:"System"}[m.role]||m.role;
     if(m.role==="assistant") who=m.agent||bound||(agentsOf(m).length?"Operator":"Assistant"); var h='<div class="cwho"><b>'+esc(who)+'</b><span class="num">'+fmtAbs(m.ts)+'</span>'+(m.model?'<span>'+esc(m.model)+'</span>':'')+(m.to_agent&&m.role==="user"?'<span>to <b>'+esc(m.to_agent.type||"agent")+'</b>'+(m.to_agent.description?' · '+esc(m.to_agent.description):'')+'</span>':'')+'</div>', age=Date.now()-tsOf(m), s=Math.max(0,Math.floor(age/1000));
+    function stopping(u){ var t=chatStop[u._id]||(u._updated||0)*1000; return '<div class="cstate">Stopping…'+(Date.now()-t>BRIDGE_MS?' This is taking long; the host bridge may not be running.':'')+'</div>'; }
     if(m.role==="assistant"){
-      var st=arr(m.steps), live=m.status==="streaming", quiet=m._updated?Math.floor(Date.now()/1000-m._updated):0;
+      var ask=m.reply_to&&byId(msgs,m.reply_to), halt=ask&&isStopping(ask), st=arr(m.steps), live=m.status==="streaming", quiet=m._updated?Math.floor(Date.now()/1000-m._updated):0;
       if(st.length){ var lastS=st[st.length-1]; h+='<details class="trail" data-trail="'+esc(m._id)+'"'+(trailOpen[m._id]?' open':'')+'><summary>'+st.length+' tool step'+(st.length===1?'':'s')+(live?' · now '+esc(lastS.tool||"")+' '+esc(String(lastS.summary||"").slice(0,70)):'')+'</summary>'+trailRows(st)+'</details>'; }
-      h+='<div class="md">'+md(m.text)+'</div>'+(live?'<span class="caret"></span>':'');
-      if(live) h+='<div class="cstate">'+(quiet>=60?'No new text for '+fmtDur(quiet-quiet%10)+'. The host bridge may have stopped.':'Answering…')+'</div>';
+      h+='<div class="md">'+md(m.text)+'</div>'+(live&&!halt?'<span class="caret"></span>':'');
+      if(live) h+=halt?stopping(ask):'<div class="cstate">'+(quiet>=60?'No update for '+fmtDur(quiet-quiet%10)+'. The host bridge may have stopped.':'Answering…')+'</div>';
+      if(m.status==="cancelled") return h+'<div class="cstate stopped">You stopped this answer'+(m.text?'. The text above is partial.':' before it wrote any text.')+'</div>';
       if(m.status==="error"||m.error) h+='<div class="errline">The answer failed: '+esc(m.error||"no reason given")+'</div>';
       return h;
     }
     h+='<div class="cbody">'+esc(m.text)+'</div>';
     if(m.role!=="user") return h;
-    if(m.status==="error"||m.error) h+=reply&&(reply.error||reply.status==="error")?'':'<div class="errline">This prompt failed: '+esc(m.error||"no reason given")+'</div>';
+    if(m.status==="cancelled") h+=reply?'':'<div class="cstate stopped">You stopped this prompt before it was answered.</div>';
+    else if(!reply && isStopping(m)) h+=stopping(m);
+    else if(m.status==="error"||m.error) h+=reply&&(reply.error||reply.status==="error")?'':'<div class="errline">This prompt failed: '+esc(m.error||"no reason given")+'</div>';
     else if(!reply && m.status==="pending") h+='<div class="cstate">Queued '+fmtDur(s)+'</div>'+(age>BRIDGE_MS?'<div class="notice" style="margin-top:8px"><b>Nothing has picked this prompt up</b><div class="tdesc">The host bridge may not be running. Start <span class="mono">chat_bridge.py</span> on this machine; the prompt stays queued until then.</div></div>':'');
     else if(!reply && m.status==="running") h+='<div class="cstate">Running '+fmtDur(s)+'</div>';
     return h;
@@ -1399,8 +1417,8 @@
   function agentDefs(){ return state.skills.filter(function(s){return s.group==="Agent"&&s.name;}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));}); }
   VIEWS.chat = function(){
     return '<div class="csess"><div class="csess-h"><button class="btn" data-newchat>New chat</button></div><div class="csess-l" id="cSess"></div></div>'+
-      '<div class="cmain"><div class="chead" id="cHead"></div><div class="cthread" id="cThread"><div id="cMsgs"></div></div><div class="composer"><div><div id="cTo"></div><div class="cbox"><textarea id="cText" rows="1" placeholder="Write a prompt" aria-label="Prompt"></textarea><button class="btn fill" id="cSend">Send</button></div><div id="cErr"></div>'+
-      '<div class="copts"><label>Task <select class="sel" id="cTask"></select></label><label>Model <select class="sel" id="cModel"><option value="">Default</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select></label><label>Agent <select class="sel" id="cAgent"></select></label><span class="hint">Enter sends, Shift+Enter adds a line</span></div></div></div></div>';
+      '<div class="cmain"><div class="chead" id="cHead"></div><div class="cthread" id="cThread"><div id="cMsgs"></div></div><div class="composer"><div><div id="cTo"></div><div class="cbox"><textarea id="cText" rows="1" placeholder="Write a prompt" aria-label="Prompt"></textarea><button class="btn" id="cStop" title="Stop (Ctrl+C)" hidden>Stop</button><button class="btn fill" id="cSend">Send</button></div><div id="cErr"></div>'+
+      '<div class="copts"><label>Task <select class="sel" id="cTask"></select></label><label>Model <select class="sel" id="cModel"><option value="">Default</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select></label><label>Agent <select class="sel" id="cAgent"></select></label><span class="hint">Enter sends, Shift+Enter adds a line, Ctrl+C stops</span></div></div></div></div>';
   };
   function chatSide(){ var ta=chatSess&&chatDraft[chatSess]; var t=ta&&ta.task?byId(state.tasks,ta.task):null; return t?sideOf(t):"offense"; }
   MOUNT.chat = function(){
@@ -1408,11 +1426,17 @@
     ta.addEventListener("input",function(){ if(chatSess) draft(chatSess).text=ta.value; growText(); });
     ta.addEventListener("keydown",function(e){ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); sendChat(); } });
     document.getElementById("cSend").addEventListener("click",sendChat);
+    document.getElementById("cStop").addEventListener("click",stopChat);
     document.getElementById("cTask").addEventListener("change",function(e){ draft(chatSess).task=e.target.value; setSide(); });
     document.getElementById("cModel").addEventListener("change",function(e){ draft(chatSess).model=e.target.value; });
     document.getElementById("cAgent").addEventListener("change",function(e){ draft(chatSess).agent=e.target.value; updateChat(); });
     openSess(chatSess, true);
   };
+  // Ctrl+C keeps meaning "copy" whenever anything is selected, in the page or in a field
+  function hasSelection(){ var a=document.activeElement, f=false; try{ f=!!a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.selectionStart!==a.selectionEnd; }catch(e){} return f||String(window.getSelection()||"")!==""; }
+  // drafts survive a reload
+  try{ var kept=JSON.parse(sessionStorage.getItem("chat-drafts")||"null"); if(kept){ chatSess=kept.s; chatDraft=kept.d||{}; } }catch(e){}
+  window.addEventListener("pagehide",function(){ try{ sessionStorage.setItem("chat-drafts",JSON.stringify({s:chatSess,d:chatDraft})); }catch(e){} });
   function growText(){ var ta=document.getElementById("cText"); if(!ta) return; ta.style.height="auto"; ta.style.height=Math.min(220,ta.scrollHeight)+"px"; }
   function openSess(id, focus){
     chatSess=id; var ta=document.getElementById("cText"), box=document.getElementById("cMsgs"); if(!ta) return;
@@ -1452,14 +1476,16 @@
     setHtml(document.getElementById("cTo"),d.to?'<div class="tochip"><span>To <b>'+esc(d.to.type)+'</b>'+(d.to.description?' · '+esc(d.to.description):'')+'</span><button data-unto aria-label="Stop addressing this agent">'+icon("x")+'</button></div>':'');
     refreshAgent();
     var bs=document.getElementById("cSend"); bs.disabled=!!chatSending[chatSess];
-    setHtml(document.getElementById("cErr"),chatErr[chatSess]?'<div class="errline" role="alert">Not sent: '+esc(chatErr[chatSess])+'</div>':'');
+    var fl=inFlight(chatSess), left=fl.filter(function(m){return !isStopping(m);}).length, sb=document.getElementById("cStop"), had=document.activeElement===sb;
+    sb.hidden=!fl.length; sb.disabled=!left; setHtml(sb,!left?"Stopping…":left>1?"Stop all "+left:"Stop"); if(had&&(sb.hidden||sb.disabled)) document.getElementById("cText").focus();
+    setHtml(document.getElementById("cErr"),chatStopErr[chatSess]?'<div class="errline" role="alert">Not stopped: '+esc(chatStopErr[chatSess])+'</div>':chatErr[chatSess]?'<div class="errline" role="alert">Not sent: '+esc(chatErr[chatSess])+'</div>':'');
     setSide(); if(pinned) th.scrollTop=th.scrollHeight;
   }
   function sendChat(){
     var ta=document.getElementById("cText"), s=chatSess, text=ta.value.trim(); if(!text||!s||chatSending[s]) return;
     var now=Date.now(), d=draft(s), first=!state.chat.some(function(m){return m.session===s&&m.role==="user";}), id="c_"+s+"_"+now;
     var rec={session:s,role:"user",text:text,status:"pending",ts:new Date(now).toISOString()}; if(d.task) rec.task_id=d.task; if(first&&d.model) rec.model=d.model; if(first&&d.agent) rec.agent=d.agent; if(d.to) var live=findAgent(d.to.mid,d.to.i); if(d.to) rec.to_agent={id:live?live.a.id:d.to.id,type:d.to.type,description:d.to.description};
-    chatSending[s]=1; delete chatErr[s]; updateChat();
+    chatSending[s]=1; delete chatErr[s]; delete chatStopErr[s]; updateChat();
     api("POST","chat/"+encodeURIComponent(id),rec).then(function(){
       if(!byId(state.chat,id)){ var c=JSON.parse(JSON.stringify(rec)); c._id=id; c._updated=now/1000; state.chat.push(c); }
       var typed=chatSess===s&&document.getElementById("cText"); if(d.text.trim()===text){ d.text=""; if(typed){ typed.value=""; growText(); } }
@@ -1759,7 +1785,8 @@
   (function(){ var dr=document.getElementById("drawer"), ds=document.getElementById("dscrim");
     if(dr) dr.addEventListener("click", onClick);
     if(ds) ds.addEventListener("click", closeDrawer);
-    document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeDrawer(); });
+    document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeDrawer();
+      if(e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase()==="c" && !taskOpen && route==="chat" && !hasSelection() && stopChat()) e.preventDefault(); });
   })();
   document.getElementById("search").addEventListener("input", function(e){ searchTerm=e.target.value.trim().toLowerCase(); if(route!=="exploration") render(); });
   window.addEventListener("hashchange", function(){ var h=location.hash.slice(1); if(h.indexOf("task/")===0){ parseHash(); closeDrawer(); render(); updateCounts(); return; } if(h&&(h!==route||taskOpen)&&TITLES[h]!=null) go(h); });
@@ -1796,13 +1823,22 @@
     if(graphVisible && rfApi.setData && !firstLoad) rfApi.setData(); else render();
     updateCounts(); firstLoad=false;
   }
+  // one load at a time, so an older response can never land on top of a newer one; a failed load is retried on the next poll
+  var loading=false, again=false;
+  function getJson(u){ return fetch(u,{cache:"no-store",signal:AbortSignal.timeout(15000)}).then(function(r){ if(!r.ok) throw new Error(u+" "+r.status); return r.json(); }); }
   function loadState(){
-    Promise.all([fetch("api/state").then(function(r){return r.json();}), fetch("api/lint").then(function(r){return r.json();}).catch(function(){return {};})])
-      .then(function(r){ applyState(r[0], r[1]); }).catch(function(){});
+    if(loading){ again=true; return; } loading=true;
+    Promise.all([getJson("api/state"), getJson("api/lint").catch(function(){return {};})])
+      .then(function(r){ applyState(r[0], r[1]); }).catch(function(e){ lastRev=null; console.warn("state not loaded:", e); })
+      .then(function(){ loading=false; if(again){ again=false; loadState(); } });
   }
-  function pollRev(){
-    fetch("api/rev").then(function(r){return r.json();}).then(function(j){ if(j.rev!==lastRev){ lastRev=j.rev; loadState(); } }).catch(function(){});
-  }
+  function pollRev(){ getJson("api/rev").then(function(j){ if(j.rev!==lastRev){ lastRev=j.rev; loadState(); } }).catch(function(){}); }
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) pollRev(); }); // browsers slow timers down in hidden tabs
+  // records reload by themselves, the page's own code does not: say so when index.html changed under an open tab
+  var pageSrc=null;
+  function checkPage(){ if(document.hidden) return; fetch(location.pathname,{cache:"no-store"}).then(function(r){ if(!r.ok) throw 0; return r.text(); }).then(function(t){ if(pageSrc===null) pageSrc=t; else if(t!==pageSrc) document.getElementById("newVer").hidden=false; }).catch(function(){}); }
+  checkPage(); setInterval(checkPage, 20000);
+  document.getElementById("newVerBtn").addEventListener("click", function(){ location.reload(); });
   pollRev();
   setInterval(pollRev, 1500);
 
