@@ -87,3 +87,15 @@ the session starts. You can message a specific sub-agent from its card, or bind 
 The bridge runs Claude Code with your own settings and permissions, on your machine. Because a queued prompt becomes an
 agent action, the server refuses writes from other origins and requests with an unknown `Host` (`CONSOLE_HOSTS`), and
 the port must stay published on 127.0.0.1 only. Do not expose this console to a network.
+
+## Red-team kit for Claude Code (`kit/`)
+
+Fourteen `rt-*` sub-agents, three skills (engagement orchestration, a seven-question finding gate, attack paths as
+causal chains), a scope guard hook tied to the rules of engagement, and `rtkb`, a technique notebook with a
+`tunnel` command for when you keep trying the same thing.
+
+    git clone https://github.com/0xVyper/kintsugi ~/kintsugi && ~/kintsugi/kit/install.sh --bridge
+
+Then fill in `~/.claude/rt/profile.md` (who you are and what you work on) and start. For authorized work only. The
+scope guard reads command lines and catches mistakes; it is not a network boundary. See `kit/rt/NOTICE.md` for
+credits.

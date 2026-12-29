@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""rt-scope: choose which rules of engagement the scope guard enforces.
+
+  rt-scope task <task_id>   take the RoE recorded for a console task (http://127.0.0.1:8899)
+  rt-scope file <roe.json>  take a RoE file (same fields as the console's roe record)
+  rt-scope status           show what is active
+  rt-scope off              no engagement: the guard is inert
+"""
+import json, os, sys, urllib.request
+ACTIVE = os.path.expanduser("~/.claude/rt/active-roe.json")
+
+
+def show(r):
+    print("engagement : %s (%s)" % (r.get("engagement_name"), r.get("engagement_type")))
+    print("window     : %s -> %s  %s" % (r.get("start_date", "?"), r.get("end_date", "?"), r.get("testing_window", "")))
+    print("authorized : %s" % (r.get("authorization_reference") or "MISSING"))
+    for k in ("in_scope", "out_of_scope"):
+        print("%-11s: %s" % (k, ", ".join(e.get("target", "") if isinstance(e, dict) else str(e) for e in r.get(k, [])) or "-"))
+    print("prohibited : %s" % ("; ".join(r.get("prohibited_actions", [])) or "-"))
+
+
+def activate(r):
+    miss = [f for f in ("engagement_name", "in_scope", "authorization_reference") if not r.get(f)]
+    if miss:
+        sys.exit("refused: RoE is missing %s" % ", ".join(miss))
+    with open(ACTIVE, "w") as f:
+        json.dump(r, f, indent=1, ensure_ascii=False)
+    show(r); print("scope guard ACTIVE")
+
+
+a = sys.argv[1:]
+if a[:1] == ["task"] and len(a) == 2:
+    b = json.load(urllib.request.urlopen("http://127.0.0.1:8899/api/tasks/%s/bundle" % a[1], timeout=10))
+    if not b.get("roe"):
+        sys.exit("task %s has no roe record in the console" % a[1])
+    activate({k: v for k, v in b["roe"][0].items() if not k.startswith("_")})
+elif a[:1] == ["file"] and len(a) == 2:
+    activate(json.load(open(a[1])))
+elif a == ["off"]:
+    if os.path.exists(ACTIVE):
+        os.remove(ACTIVE)
+    print("scope guard inert (no active engagement)")
+elif a == ["status"] or not a:
+    if os.path.exists(ACTIVE):
+        show(json.load(open(ACTIVE))); print("scope guard ACTIVE")
+    else:
+        print("scope guard inert (no active engagement)")
+else:
+    sys.exit(__doc__)
