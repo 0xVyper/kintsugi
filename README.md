@@ -49,6 +49,23 @@ With the lock on, the agent container shares the network of a Whonix Gateway VM:
 except the Claude API, which goes through a proxy that reaches Anthropic's hosts and nothing else. Tor carries TCP only,
 so ping, SYN scans and UDP do not work, and many bug bounty programs forbid Tor. `WebFetch` is refused while locked.
 
+## Commands
+
+| Command | What it does |
+|---|---|
+| `./kintsugi setup` | Whonix image (signature checked), secrets, build, start, Claude login |
+| `./kintsugi up` / `down` | start / stop the stack |
+| `./kintsugi login` | Claude login inside the agent container |
+| `./kintsugi status` / `logs` | containers and egress state / follow the logs |
+| `./kintsugi skills [dir]` | copy your Claude Code skills into `host-skills/` |
+| `./kintsugi opsec on` | lock on: the agent only works behind the Whonix gateway |
+| `./kintsugi opsec off` | lock off for a local lab; asks you to type `off`, traffic leaves from your real address |
+| `python3 netguard.py` | print the egress state; exit 0 only when protected |
+| `python3 netguard.py run -- CMD` | run `CMD` only when protected |
+| `rt-scope file roe.json` / `task <id>` | load the rules of engagement into the scope guard |
+| `rt-scope status` / `off` | show / unload the active scope |
+| `rtkb find\|add\|show\|tried\|tunnel\|clear\|export` | technique notebook |
+
 ## Run
 ```bash
 cp .env.example .env        # change PGPASSWORD
