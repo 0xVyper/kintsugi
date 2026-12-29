@@ -112,6 +112,14 @@ def publish_agents():
                 pass
 
 
+def orphaned():
+    """The gateway container was replaced and this one still holds its old, empty network namespace."""
+    if os.environ.get("KINTSUGI_GATEWAY") != "whonix":
+        return False
+    with open("/proc/net/dev") as f:
+        return "eth0" not in [line.split(":")[0].strip() for line in f]
+
+
 def handle(msg):
     mid, session = msg["_id"], msg["session"]
     aid = "a_" + mid
@@ -170,12 +178,14 @@ def handle(msg):
     exposed = []
 
     def watch_exit():  # protection lost mid-run: kill at once
+        misses = 0  # one failed check is often just a slow circuit; the firewall or kill switch holds meanwhile
         while proc.poll() is None:
             safe, _, why = netguard.status()
-            if not safe and proc.poll() is None:
+            misses = 0 if safe else misses + 1
+            if misses >= 3 and proc.poll() is None:
                 exposed.append(why); proc.kill()
                 return
-            time.sleep(5)
+            time.sleep(15 if safe else 3)
     threading.Thread(target=watch_exit, daemon=True).start()
 
     def watch_cancel():  # the operator pressed stop: end this run, keep what was written so far
@@ -254,7 +264,7 @@ def handle(msg):
         ok, doc["status"] = False, "error"
     if not ok:
         doc["error"] = "blocked: protection lost during the run (%s)" % exposed[0] if exposed else ("stopped after %ds" % TIMEOUT if proc.returncode in (-9, 137) else
-                        redact(" ".join(err_tail))[:400] or "claude exited with code %s" % proc.returncode)
+                        redact(" ".join(err_tail) or str(final or ""))[:400] or "claude exited with code %s" % proc.returncode)
     save(aid, doc)
     api("PATCH", "/api/chat/" + mid, {"status": "done" if ok else "error"})
 
@@ -264,6 +274,8 @@ def main():
     down = False; published = False
     print("[bridge] egress: %s" % netguard.status()[2], flush=True)
     while True:
+        if orphaned():  # exit so the restart policy joins the new gateway
+            print("[bridge] gateway replaced, restarting", flush=True); sys.exit(1)
         try:
             pending = api("GET", "/api/chat/pending")
             if down:

@@ -1,9 +1,26 @@
+# Use ./kintsugi to drive this. COMPOSE_PROFILES in .env is "locked" (Whonix) or "direct" (opsec off).
+name: kintsugi
+
+x-agent: &agent
+  build: { context: ., dockerfile: docker/agent/Dockerfile }
+  image: kintsugi-agent
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - agent-home:/home/node
+  restart: unless-stopped
+
+x-env: &env
+  CONSOLE_URL: http://console:8899
+  CHAT_CWD: /home/node/work
+  CHAT_PERMISSION_MODE: ${CHAT_PERMISSION_MODE:-}
+
 services:
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${PGUSER:-console}
-      POSTGRES_PASSWORD: ${PGPASSWORD:?set PGPASSWORD in .env}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?run ./kintsugi setup}
       POSTGRES_DB: ${PGDATABASE:-console}
     volumes:
       - console-db:/var/lib/postgresql/data
@@ -21,7 +38,7 @@ services:
       PGUSER: ${PGUSER:-console}
       PGPASSWORD: ${PGPASSWORD}
       PGDATABASE: ${PGDATABASE:-console}
-      CONSOLE_HOSTS: 127.0.0.1:${CONSOLE_PORT:-8899},localhost:${CONSOLE_PORT:-8899}
+      CONSOLE_HOSTS: 127.0.0.1:${CONSOLE_PORT:-8899},localhost:${CONSOLE_PORT:-8899},console:8899
     ports:
       - "127.0.0.1:${CONSOLE_PORT:-8899}:8899"   # local machine only: the API has no login
     depends_on:
@@ -29,5 +46,55 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  whonix:
+    profiles: [locked]
+    build: docker/whonix
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/kvm", "/dev/net/tun"]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    environment:
+      GATEWAY_MEMORY: ${GATEWAY_MEMORY:-1024}
+    volumes:
+      - ${WHONIX_IMAGE:-./whonix/gateway.qcow2}:/whonix/gateway.qcow2:ro
+      - whonix-state:/state
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s --max-time 25 https://check.torproject.org/api/ip | grep -q '\"IsTor\":true'"]
+      interval: 30s
+      timeout: 30s
+      start_period: 240s
+      start_interval: 10s
+    depends_on:
+      console:
+        condition: service_started
+        restart: true           # the console address is pinned at start
+    restart: unless-stopped
+
+  agent:
+    <<: *agent
+    profiles: [locked]
+    network_mode: "service:whonix"
+    environment:
+      <<: *env
+      KINTSUGI_OPSEC: "on"
+      KINTSUGI_GATEWAY: whonix
+      HTTPS_PROXY: http://127.0.0.1:3128      # the claude process only; BASH_ENV removes it from agent shells
+      NO_PROXY: console,localhost,127.0.0.1
+      BASH_ENV: /opt/noproxy.sh
+    depends_on:
+      whonix:
+        condition: service_healthy
+        restart: true
+
+  agent-direct:
+    <<: *agent
+    profiles: [direct]
+    environment:
+      <<: *env
+      KINTSUGI_OPSEC: "off"
+    depends_on: [console]
+
 volumes:
   console-db:
+  agent-home:
+  whonix-state:

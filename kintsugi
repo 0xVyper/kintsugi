@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# kintsugi: setup | up | down | login | status | logs | opsec on|off
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+VER=18.2.4.3
+FILE="Whonix-CLI-$VER.Intel_AMD64.qcow2.libvirt.xz"
+MIRROR="https://download.whonix.org/libvirt/$VER"
+FPR=916B8D99C38EAF5E8ADC7A2A8D66066A2EEACCDA   # Whonix signing key (Patrick Schleizer)
+
+die() { echo "kintsugi: $*" >&2; exit 1; }
+get() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -1 || true; }
+put() { touch .env; chmod 600 .env; grep -v "^$1=" .env > .env.tmp || true; echo "$1=$2" >> .env.tmp; mv .env.tmp .env; chmod 600 .env; }
+dc() { docker compose "$@"; }
+agent() { [ "$(get COMPOSE_PROFILES)" = direct ] && echo agent-direct || echo agent; }
+
+fetch_whonix() {
+  local img; img="$(get WHONIX_IMAGE)"
+  [ -n "$img" ] && [ -r "$img" ] && return 0
+  [ -r whonix/gateway.qcow2 ] && return 0
+  command -v gpg >/dev/null || die "gpg is required"
+  mkdir -p whonix
+  echo "Downloading Whonix $VER (about 1 GB)..."
+  [ -s "whonix/$FILE" ] || { curl -fL -C - -o "whonix/$FILE.part" "$MIRROR/$FILE" && mv "whonix/$FILE.part" "whonix/$FILE"; }
+  curl -fsSL -o "whonix/$FILE.asc" "$MIRROR/$FILE.asc"
+  curl -fsSL -o whonix/derivative.asc https://www.whonix.org/keys/derivative.asc
+  local home; home="$(mktemp -d)"
+  GNUPGHOME="$home" gpg -q --import whonix/derivative.asc
+  GNUPGHOME="$home" gpg --status-fd 1 --verify "whonix/$FILE.asc" "whonix/$FILE" 2>/dev/null | grep -q "VALIDSIG.*$FPR" \
+    || { rm -rf "$home"; die "signature check FAILED for whonix/$FILE"; }
+  rm -rf "$home"; echo "Signature OK."
+  tar -xJOf "whonix/$FILE" WHONIX_BINARY_LICENSE_AGREEMENT WHONIX_DISCLAIMER > whonix/LICENSE.txt
+  local answer; echo "Read whonix/LICENSE.txt (license and disclaimer of the Whonix image)."
+  read -r -p "Do you accept them? [yes/no] " answer
+  [ "$answer" = yes ] || die "not accepted, stopping"
+  local q="Whonix-Gateway-CLI-$VER.Intel_AMD64.qcow2"
+  tar -xSJf "whonix/$FILE" -C whonix "$q" && mv "whonix/$q" whonix/gateway.qcow2
+}
+
+case "${1:-}" in
+  setup)
+    docker compose version >/dev/null || die "Docker with Compose is required"
+    [ -e /dev/kvm ] || die "/dev/kvm is missing: enable virtualisation"
+    [ -n "$(get PGPASSWORD)" ] || put PGPASSWORD "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    [ -n "$(get COMPOSE_PROFILES)" ] || put COMPOSE_PROFILES locked
+    if ! grep -q '^CHAT_PERMISSION_MODE=' .env; then
+      echo "Claude Code permission mode for chat prompts (empty = Claude Code default, which cannot approve tools;"
+      read -r -p "see 'claude --help' for the modes): " mode; put CHAT_PERMISSION_MODE "$mode"
+    fi
+    fetch_whonix
+    dc --profile locked --profile direct build
+    dc up -d console db
+    "$0" login
+    "$0" up
+    echo "Done: http://127.0.0.1:$(get CONSOLE_PORT | grep . || echo 8899)" ;;
+  up)     dc up -d --remove-orphans ;;
+  down)   dc --profile locked --profile direct down ;;
+  login)  [ "$(agent)" = agent ] && dc up -d --wait whonix
+          dc run --rm --no-deps "$(agent)" claude auth login ;;
+  status) dc ps
+          dc exec -T "$(agent)" python3 -I /opt/kintsugi/netguard.py ;;
+  logs)   dc logs -f --tail 50 ;;
+  opsec)
+    case "${2:-}" in
+      on)  put COMPOSE_PROFILES locked ;;
+      off) read -r -p "Traffic will leave from your real address. Type 'off' to confirm: " answer
+           [ "$answer" = off ] || die "lock kept on"; put COMPOSE_PROFILES direct ;;
+      *)   die "usage: kintsugi opsec on|off" ;;
+    esac
+    dc --profile locked --profile direct rm -sf agent agent-direct whonix
+    dc up -d --remove-orphans ;;
+  *) sed -n 2p "$0" >&2; exit 2 ;;
+esac

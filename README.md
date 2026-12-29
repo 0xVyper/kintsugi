@@ -27,6 +27,19 @@ That keeps the record auditable and the report 1:1 with what was proven.
 It started as a companion to [ARTEX](https://github.com/BaaRai/ARTEX) (an independent project, AGPL-3.0), hence the name
 and the look, but it runs on its own with its own Postgres.
 
+## Quick start (Docker)
+
+```bash
+./kintsugi setup        # Whonix image (signature checked), secrets, build, start, Claude login
+./kintsugi status
+./kintsugi opsec off    # local lab: no Tor. `opsec on` restores the lock
+```
+
+Needs Docker with Compose, KVM (`/dev/kvm`), `gpg` and `curl`, about 6 GB of disk and 1 GB of RAM for the gateway.
+With the lock on, the agent container shares the network of a Whonix Gateway VM: all of its traffic leaves through Tor,
+except the Claude API, which goes through a proxy that reaches Anthropic's hosts and nothing else. Tor carries TCP only,
+so ping, SYN scans and UDP do not work, and many bug bounty programs forbid Tor. `WebFetch` is refused while locked.
+
 ## Run
 ```bash
 cp .env.example .env        # change PGPASSWORD
@@ -90,7 +103,8 @@ the port must stay published on 127.0.0.1 only. Do not expose this console to a 
 
 ## Protected exit (required)
 
-kintsugi only works behind Whonix or Mullvad. `netguard.py` checks it, and there is no override:
+kintsugi only works behind Whonix or Mullvad. `netguard.py` checks it. The lock is on by default and only the operator
+turns it off, by hand (`./kintsugi opsec off`, for local labs):
 
 - **whonix**: the bridge runs inside a Whonix Workstation and the Tor check confirms the exit;
 - **mullvad**: lockdown mode is on (`mullvad lockdown-mode set on`) and the exit is a Mullvad server.

@@ -3,3 +3,4 @@ skills.seed.json
 backup/
 *.sql
 __pycache__/
+/whonix/

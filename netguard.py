@@ -4,18 +4,24 @@
     python3 netguard.py                 # print the state; exit 0 only when protected
     python3 netguard.py run -- CMD...   # run CMD only when protected
 
-Accepted:
+The lock is on unless the operator sets KINTSUGI_OPSEC=off (./kintsugi opsec off).
+
+Accepted while it is on:
+  gateway  KINTSUGI_GATEWAY=whonix (the compose stack) AND the Tor check confirms the exit of direct traffic
   whonix   this process runs inside a Whonix Workstation AND the Tor check confirms the exit
   mullvad  Mullvad lockdown mode (kill switch) is on AND the exit check confirms a Mullvad server
-Anything else, including a check that fails or times out, counts as unprotected. There is no override.
+Anything else, including a check that fails or times out, counts as unprotected.
 """
 import json, os, subprocess, sys, urllib.request
 
 WHONIX_MARKER = "/usr/share/anon-ws-base-files/workstation"
 
 
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never judge the exit through a proxy
+
+
 def _json(url):
-    with urllib.request.urlopen(url, timeout=15) as r:
+    with DIRECT.open(url, timeout=20) as r:
         return json.loads(r.read())
 
 
@@ -26,7 +32,13 @@ def _lockdown_on():
 
 def status():
     """(ok, mode, reason). Never raises."""
+    if os.environ.get("KINTSUGI_OPSEC", "on").strip().lower() == "off":
+        return True, "off", "opsec lock disabled by the operator: traffic leaves from the real address"
     try:
+        if os.environ.get("KINTSUGI_GATEWAY") == "whonix":
+            if _json("https://check.torproject.org/api/ip").get("IsTor") is True:
+                return True, "gateway", "exit is Tor through the Whonix gateway"
+            return False, "", "the Tor check did not confirm the exit of the Whonix gateway"
         if os.path.exists(WHONIX_MARKER):
             if _json("https://check.torproject.org/api/ip").get("IsTor") is True:
                 return True, "whonix", "inside a Whonix Workstation, exit is Tor"
