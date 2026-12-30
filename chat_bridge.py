@@ -59,6 +59,7 @@ def save(rid, doc):
         if e.code != 422:
             raise
         clean = dict(doc, text=redact(doc.get("text", "")), steps=[{"tool": s.get("tool", "")} for s in doc.get("steps", [])],
+                     now=[{"tool": s.get("tool", ""), "since": s.get("since", "")} for s in doc.get("now", [])],
                      agents=[dict({k: a.get(k) for k in ("id", "type", "status", "started", "ended") if a.get(k)},
                                   description="", steps=[{"tool": s.get("tool", "")} for s in a.get("steps", [])])
                              for a in doc.get("agents", [])])
@@ -131,7 +132,7 @@ def handle(msg):
         return
     api("PATCH", "/api/chat/" + mid, {"status": "running"})
     sessions = load_sessions()
-    cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--append-system-prompt",
+    cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--append-system-prompt",
            SYSTEM + (" This conversation is attached to console task %s." % msg["task_id"] if msg.get("task_id") else "")]
     if session in sessions:
         cmd += ["--resume", sessions[session]["id"]]
@@ -161,7 +162,7 @@ def handle(msg):
         cmd += ["--permission-mode", os.environ["CHAT_PERMISSION_MODE"]]
 
     doc = {"session": session, "role": "assistant", "text": "", "status": "streaming", "ts": now(),
-           "reply_to": mid, "steps": [], "model": model, "agents": []}
+           "reply_to": mid, "steps": [], "now": [], "model": model, "agents": []}
     if agent:
         doc["agent"] = agent
     agents = {}  # tool_use id -> card
@@ -205,20 +206,42 @@ def handle(msg):
     threading.Thread(target=lambda: err_tail.extend(proc.stderr.read()[-600:].splitlines()), daemon=True).start()
     proc.stdin.write(prompt); proc.stdin.close()
     texts, final, failed, last = [], None, False, 0.0
-    try:
-        for line in proc.stdout:
-            try:
-                ev = json.loads(line)
-            except ValueError:
-                continue
+    partial = ""  # the text block being written, not complete yet
+    running = {}  # tool_use id -> what is running right now
+    lock, finished = threading.RLock(), threading.Event()
+
+    def flush():
+        nonlocal last
+        doc["text"] = "\n\n".join(texts + [partial] if partial.strip() else texts); doc["now"] = list(running.values())
+        save(aid, doc); last = time.time()
+
+    def heartbeat():  # a long tool or a long thought sends no event: keep the record fresh so it does not look dead
+        while not finished.wait(2):
+            with lock:
+                if not finished.is_set() and time.time() - last > 10:
+                    try:
+                        flush()
+                    except (urllib.error.URLError, OSError, ValueError):
+                        pass
+    threading.Thread(target=heartbeat, daemon=True).start()
+
+    def on_event(ev):
+            nonlocal final, failed, last, partial
             parent = ev.get("parent_tool_use_id")
+            if ev.get("type") == "stream_event" and not parent:
+                part = ev.get("event") or {}
+                if part.get("type") in ("message_start", "content_block_start"):
+                    partial = ""
+                elif part.get("type") == "content_block_delta" and (part.get("delta") or {}).get("type") == "text_delta":
+                    partial += part["delta"].get("text", "")
             if ev.get("type") == "assistant" and not parent:
                 for b in ev.get("message", {}).get("content", []):
                     if b.get("type") == "text" and b.get("text", "").strip():
-                        texts.append(b["text"])
+                        texts.append(b["text"]); partial = ""
                     elif b.get("type") == "tool_use":
                         doc["steps"].append({"tool": b.get("name", ""), "summary": step_summary(b.get("name"), b.get("input"))})
                         doc["steps"] = doc["steps"][-200:]
+                        running[b.get("id")] = dict(doc["steps"][-1], since=now()); last = 0.0  # show it as it starts
                         if b.get("name") in ("Agent", "Task") and isinstance(b.get("input"), dict) and len(agents) < 40:
                             i = b["input"]
                             agents[b["id"]] = {"id": b["id"], "type": str(i.get("subagent_type") or "general-purpose")[:60],
@@ -234,6 +257,12 @@ def handle(msg):
                     elif b.get("type") == "tool_use":
                         c["steps"].append({"tool": b.get("name", ""), "summary": step_summary(b.get("name"), b.get("input"))})
                         c["steps"] = c["steps"][-80:]
+                        c["now"] = ("%s %s" % (c["steps"][-1]["tool"], c["steps"][-1]["summary"])).strip()[:160]; last = 0.0
+            elif ev.get("type") == "user" and not parent:
+                content = ev.get("message", {}).get("content")
+                for b in content if isinstance(content, list) else []:
+                    if isinstance(b, dict) and b.get("type") == "tool_result" and running.pop(b.get("tool_use_id"), None):
+                        last = 0.0
             elif ev.get("type") == "system" and card(ev.get("tool_use_id")):
                 c = card(ev["tool_use_id"]); sub = ev.get("subtype")
                 if sub == "task_started" and ev.get("task_id"):
@@ -246,10 +275,22 @@ def handle(msg):
             elif ev.get("type") == "result":
                 final = ev.get("result"); failed = bool(ev.get("is_error"))
             if time.time() - last > 1.0:
-                doc["text"] = "\n\n".join(texts); save(aid, doc); last = time.time()
+                flush()
+
+    try:
+        for line in proc.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            with lock:
+                on_event(ev)
         proc.wait()
     finally:
         killer.cancel()
+        with lock:  # no heartbeat may land after the final record
+            finished.set()
+        doc["now"] = []
     for c in agents.values():
         if c["status"] == "running":
             c["status"] = "done" if proc.returncode == 0 else "failed"; c.pop("now", None)

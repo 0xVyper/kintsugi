@@ -297,6 +297,10 @@
   .cmsg{padding:0 0 20px} .cwho{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;font-size:11px;color:var(--muted-fg);margin-bottom:5px} .cwho b{color:var(--soft);font-weight:600}
   .cmsg.user .cbody{border:1px solid var(--border);border-left:2px solid var(--acc);background:var(--card);padding:9px 13px;white-space:pre-wrap;overflow-wrap:anywhere}
   .cmsg.system .cbody{color:var(--muted-fg);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  canvas.orb{display:inline-block;color:var(--fg);vertical-align:middle;flex-shrink:0}
+  svg.agi{width:1.3em;height:1.3em;color:var(--fg);stroke-width:1.6;vertical-align:-.28em;margin-right:.5em}
+  .clive:empty{display:none} .lrow{display:flex;align-items:center;gap:14px;margin-top:10px;min-width:0} .lrow>div{min-width:0} .lrow.gath{position:relative} .gath>canvas{position:absolute;left:0;top:0;width:100%;height:64px;color:var(--fg);pointer-events:none} .gath>i{width:64px;height:64px;flex-shrink:0} .gath>div{animation:gath 1.3s ease-in both} @keyframes gath{0%,82%{opacity:0}100%{opacity:1}} .lnow{font-size:12.5px;overflow-wrap:anywhere} .lnow b{color:var(--acc);font-weight:700} .lsub{font-size:11px;color:var(--muted-fg);margin-top:1px}
+  .citem .cs canvas.orb,.agt canvas.orb{margin-right:6px;vertical-align:-3px}
   .cstate{font-size:11.5px;color:var(--muted-fg);margin-top:6px}
   .cstate.stopped{border-left:2px solid var(--line2);padding-left:10px;color:var(--soft)} .btn[hidden]{display:none} #cStop{border-color:var(--acc)}
   .newver{display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 14px;border-bottom:1px solid var(--acc);background:var(--card);font-size:12px} .newver[hidden]{display:none}
@@ -307,7 +311,7 @@
   .md ul{list-style:none;margin:9px 0;padding:0} .md li{display:grid;grid-template-columns:22px minmax(0,1fr);margin:3px 0} .md li>span:first-child{color:var(--acc)}
   .md code{background:var(--muted);border:1px solid var(--border);padding:0 4px;font-size:.94em} .md pre{margin:10px 0;color:var(--fg);white-space:pre;word-break:normal} .md pre code{background:none;border:0;padding:0;font-size:inherit}
   .md .url{color:var(--muted-fg)} .md blockquote{margin:9px 0;padding:2px 12px;border-left:2px solid var(--line2);color:var(--soft)} .md hr{border:0;border-top:1px solid var(--border);margin:14px 0}
-  .caret{display:inline-block;width:8px;height:1.05em;background:var(--acc);vertical-align:-3px;animation:bk 1s steps(1) infinite} @keyframes bk{50%{opacity:0}}
+  .burst{height:64px;margin-top:10px;overflow:hidden;color:var(--fg);animation:burst 1.7s ease-in-out forwards} .burst canvas{display:block;width:100%;height:64px} @keyframes burst{72%{height:64px;margin-top:10px}100%{height:0;margin-top:0}}
   .chead{border-bottom:1px solid var(--border);padding:7px 24px;font-size:11.5px;color:var(--muted-fg)} .chead>div{max-width:1160px;min-height:30px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px} .chead span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .chead b{color:var(--fg);font-weight:600}
   .cthread>.clist{max-width:1160px} .clist>.cmsg{max-width:860px;margin:0 auto} .clist:has(.has-ags)>.cmsg{margin-left:0} .clist>.cmsg.has-ags{max-width:none}
   /* answer card -> trunk -> one branch per agent card */
@@ -423,6 +427,17 @@
     graph:'<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
     trash:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/>',
+    eye:'<path d="M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7s-7.5-2.5-10-7z"/><circle cx="12" cy="12" r="3"/>',
+    radar:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/><path d="M12 12 19 5"/><path d="M12 12h.01"/><path d="M7 16h.01"/>',
+    stairs:'<path d="M2 21h5v-5h5v-5h5V6h5"/><path d="M4 11 11 4"/><path d="M6 4h5v5"/>',
+    cloud:'<path d="M7 19a5 5 0 0 1-.6-9.960 6.5 6.5 0 0 1 12.5 1.500A4.3 4.3 0 0 1 17.7 19z"/>',
+    chip:'<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+    mask:'<path d="M3 5c3 1.3 6 1.3 9 0 3 1.3 6 1.3 9 0v6c0 5.5-4 9-9 10-5-1-9-4.5-9-10z"/><path d="M7 11c.8-1 2.2-1 3 0"/><path d="M14 11c.8-1 2.2-1 3 0"/><path d="M8.5 15c2 2 5 2 7 0"/>',
+    imp:'<circle cx="12" cy="14" r="7.5"/><path d="M6.8 8.600C4.8 7.5 4 5.5 4.3 2.5 6 4.5 7.8 5.5 10 6.8"/><path d="M17.2 8.600c2-1.1 2.8-3.1 2.5-6.1-1.7 2-3.5 3-5.7 4.3"/><path d="m8.5 12 2 1"/><path d="m15.5 12-2 1"/><path d="M9 17c1.8 1.4 4.2 1.4 6 0"/>',
+    scales:'<path d="M12 3v18"/><path d="M7 21h10"/><path d="M4 7h16"/><path d="m5 7-3 7a3.2 3.2 0 0 0 6 0z"/><path d="m19 7-3 7a3.2 3.2 0 0 0 6 0z"/>',
+    redo:'<path d="M20 11A8 8 0 0 0 5.5 7.300L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.5 3.700L20 15"/><path d="M20 20v-5h-5"/>',
+    pen:'<path d="M12 20h9"/><path d="M16.5 3.500a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     library:'<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>'
   };
   function icon(name, cls){
@@ -1317,7 +1332,77 @@
   function chatOrder(l){ function k(m){ var u=m.role==="assistant"&&m.reply_to&&byId(l,m.reply_to); return u?[tsOf(u),1,tsOf(m)]:[tsOf(m),0,0]; }
     return l.map(function(m){return {m:m,k:k(m)};}).sort(function(a,b){ return a.k[0]-b.k[0]||a.k[1]-b.k[1]||a.k[2]-b.k[2]||(a.m._id<b.m._id?-1:1); }).map(function(x){return x.m;}); }
   function chatActive(m){ return m.role==="user"?(m.status==="pending"||m.status==="running"):(m.role==="assistant"&&m.status==="streaming"); }
+  // ---------- the orb: a globe of dots whose slices turn like a puzzle cube, drawn while something is working ----------
+  // The page repaints by replacing HTML, so the globe is one shared state that every canvas draws: a new canvas goes on where the old one was.
+  function orb(px){ return '<canvas class="orb" data-orb="'+px+'" style="width:'+px+'px;height:'+px+'px" aria-hidden="true"></canvas>'; }
+  var orbOn=false, orbStill=matchMedia("(prefers-reduced-motion:reduce)"), TURN=.7, cube={ n:null, ax:0, sl:1, dir:1, big:cubeDots([-.17,.17]), small:cubeDots([0]) }, BURST=1700, GATHER=1300, gathers={};  // prompt id -> when its line started to gather, 0 for none
+  function cubeDots(off){ var l=[]; [0,1,2].forEach(function(ax){ [-1,1].forEach(function(f){ [-2/3,0,2/3].forEach(function(u){ [-2/3,0,2/3].forEach(function(v){ off.forEach(function(a){ off.forEach(function(b){ var p=[0,0,0]; p[ax]=f; p[(ax+1)%3]=u+a; p[(ax+2)%3]=v+b; l.push(p); }); }); }); }); }); }); return l; }
+  function inSlice(p){ var c=p[cube.ax]; return cube.sl===0?Math.abs(c)<1/3:c*cube.sl>1/3; }
+  function cubeTo(t){ // finish the turn that ended and pick the next one, never on the same axis twice in a row
+    var n=Math.floor(t/TURN); if(n===cube.n) return;
+    if(cube.n!==null){ var b=(cube.ax+1)%3, c=(cube.ax+2)%3; [cube.big,cube.small].forEach(function(l){ l.forEach(function(p){ if(inSlice(p)){ var x=p[b]; p[b]=-p[c]*cube.dir; p[c]=x*cube.dir; } }); }); }
+    cube.n=n; cube.ax=(cube.ax+1+(Math.random()<.5?1:0))%3; cube.sl=Math.floor(Math.random()*3)-1; cube.dir=Math.random()<.5?1:-1;
+  }
+  function ease(u){ u=Math.max(0,Math.min(1,u)); return u*u*(3-2*u); }
+  // where every dot is on screen now: [x, y, depth 0..1, how much its slice is moving 0..1], in units of the radius
+  function orbDots(l,t){
+    var u=ease((t/TURN-cube.n)/.78), th=u*Math.PI/2*cube.dir, cb=Math.cos(th), sb=Math.sin(th), b=(cube.ax+1)%3, c=(cube.ax+2)%3, glow=Math.sin(u*Math.PI);
+    var a=t*.55%6.28319, ca=Math.cos(a), sa=Math.sin(a), ct=Math.cos(.5), st=Math.sin(.5);
+    return l.map(function(p){ var m=inSlice(p), k=1/Math.sqrt(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]), q=[p[0]*k,p[1]*k,p[2]*k];
+      if(m){ var h=q[b]; q[b]=h*cb-q[c]*sb; q[c]=h*sb+q[c]*cb; }
+      var x=q[0]*ca+q[2]*sa, z=q[2]*ca-q[0]*sa; return [x, q[1]*ct-z*st, (q[1]*st+z*ct+1.1)/2.2, m?glow:0]; });
+  }
+  function fitCanvas(c,w,h){ var k=window.devicePixelRatio||1, W=Math.round(w*k), H=Math.round(h*k), g=c.getContext("2d"); if(c.width!==W||c.height!==H){ c.width=W; c.height=H; } else g.clearRect(0,0,W,H); g.setTransform(k,0,0,k,0,0); g.fillStyle=getComputedStyle(c).color; return g; }
+  function dot(g,x,y,r,o){ if(o<=.01) return; g.globalAlpha=Math.min(1,o); g.beginPath(); g.arc(x,y,r,0,6.2832); g.fill(); }
+  function drawOrb(c,t){ var px=+c.getAttribute("data-orb"), g=fitCanvas(c,px,px), big=px>=28, R=px*(big?.42:.43);
+    orbDots(big?cube.big:cube.small,t).forEach(function(q){ dot(g,px/2+q[0]*R,px/2+q[1]*R,big?.3+.75*q[2]:.35+.45*q[2],.06+.8*q[2]*q[2]+.35*q[3]*q[2]); }); }
+  // the answer is ready: the globe comes apart into a line, and the line fades from the middle out
+  function drawBurst(c,t){ // and for the next prompt the same thing runs backwards: a line lights up and gathers into the globe
+    var g0=c.getAttribute("data-gather"), v=g0?.95*Math.max(0,1-(Date.now()-g0)/GATHER):(Date.now()-c.getAttribute("data-burst"))/BURST, w=c.parentNode.clientWidth, g=fitCanvas(c,w,64), l=orbDots(cube.big,t), N=l.length;
+    l.forEach(function(q,i){ var f=((i*89)%N+.5)/N, u=ease((v-f*.12)/.42), x=32+q[0]*27, y=32+q[1]*27, X=f*w, out=ease((v-.5-Math.abs(f-.5)*.35)/.32);
+      dot(g,x+(X-x)*u,y+(32-y)*u-Math.sin(u*Math.PI)*((i*37)%19-9),.3+.75*q[2]*(1-u)+.5*u,(.06+.8*q[2]*q[2]+.35*q[3]*q[2])*(1-u)*(1-out)+.75*u*(1-out)); });
+  }
+  function orbTick(){ var l=document.querySelectorAll("canvas.orb"), b=document.querySelectorAll("canvas[data-burst],canvas[data-gather]"), t=orbStill.matches?.3:Date.now()/1000;
+    cubeTo(t); l.forEach(function(c){ drawOrb(c,t); }); b.forEach(function(c){ drawBurst(c,t); });
+    orbOn=l.length+b.length>0&&!orbStill.matches; if(orbOn) requestAnimationFrame(orbTick); }
+  function orbKick(){ if(!orbOn){ orbOn=true; requestAnimationFrame(orbTick); } }
+  // ---------- answers surface gradually ----------
+  var typed={}, typeOn=false, typeAt=0;  // message id -> { src, n: characters shown, hold: not before }
+  function typing(id){ var y=typed[id]; return !!y&&y.n<y.src.length; }
+  function typeTo(id,src,now){ var y=typed[id]; src=String(src||"");
+    if(!y||now||orbStill.matches){ typed[id]={src:src,n:src.length,hold:0}; return; }
+    if(y.src===src) return;
+    if(src.indexOf(y.src.slice(0,Math.floor(y.n)))!==0){ var cut=-1, k=0, at=0; // the final answer drops the notes written before it: find where it starts in what was shown
+      while(cut<0&&(at=y.src.indexOf("\n\n",at))>=0){ at+=2; var rest=y.src.slice(at); if(rest&&(src.indexOf(rest)===0||rest.indexOf(src)===0)) cut=at; }
+      if(cut>=0) y.n=Math.max(0,y.n-cut); else { while(k<y.n&&k<src.length&&src[k]===y.src[k]) k++; y.n=k; } }
+    y.src=src; y.n=Math.min(y.n,src.length); }
+  // a cut in the middle of **bold** or `code` is closed, so the marks never flash on screen
+  function typeCut(y){ var n=Math.floor(y.n), x=y.src.slice(0,n); if(n>=y.src.length) return x;
+    if(((x.match(/^\s*```/gm)||[]).length)%2) return x;
+    var l=x.slice(x.lastIndexOf("\n")+1), tail=/(\*{1,2}|`+)$/.exec(l); if(tail){ x=x.slice(0,-tail[0].length); l=l.slice(0,-tail[0].length); }
+    if((l.split("`").length-1)%2) return x+"`"; return (l.split("**").length-1)%2?x+"**":x; }
+  // replaces only the blocks that changed, so what is already on screen keeps its selection
+  function paintText(el,id){ var box=el.querySelector("[data-md]"), y=typed[id]; if(!box||!y) return; var on=typing(id), h=md(typeCut(y)), key=on+h; if(box._k===key) return; box._k=key;
+    var tmp=document.createElement("div"); tmp.innerHTML=h; var a=Array.prototype.slice.call(tmp.childNodes);
+    a.forEach(function(n,i){ var o=box.childNodes[i], w=n.outerHTML; if(o&&o._w===w) return; n._w=w; if(o) box.replaceChild(n,o); else box.appendChild(n); });
+    while(box.childNodes.length>a.length) box.removeChild(box.lastChild);
+    if(on&&box.lastChild) fadeTail(box.lastChild); }
+  function fadeTail(el){ var w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT), n, last=null; while((n=w.nextNode())) if(n.data.trim()) last=n; if(!last) return;
+    el._w=null; var s=Array.from(last.data), k=Math.min(24,s.length), f=document.createDocumentFragment(); f.appendChild(document.createTextNode(s.slice(0,s.length-k).join("")));
+    for(var i=0;i<k;i+=4){ var e=document.createElement("span"); e.style.opacity=(1-(i+4)/(k+6)).toFixed(2); e.textContent=s.slice(s.length-k+i,Math.min(s.length,s.length-k+i+4)).join(""); f.appendChild(e); }
+    last.parentNode.replaceChild(f,last); }
+  function typeTick(){ var now=Date.now(), dt=(now-typeAt)/1000, th=document.getElementById("cThread"), box=document.getElementById("cMsgs"); if(!box){ typeOn=false; return; }
+    if(dt<.033){ requestAnimationFrame(typeTick); return; } typeAt=now;
+    var more=false, pinned=th.scrollHeight-th.scrollTop-th.clientHeight<48;
+    Array.prototype.forEach.call(box.children,function(el){ var id=el.getAttribute("data-mid"); if(!id||!typing(id)) return; var y=typed[id]; more=true; if(now<y.hold) return;
+      y.n=Math.min(y.src.length,y.n+dt*Math.max(45,Math.min(700,(y.src.length-y.n)/1.6))); paintText(el,id); }); // catches up when far behind
+    if(more&&pinned) th.scrollTop=th.scrollHeight;
+    typeOn=more; if(more) requestAnimationFrame(typeTick); }
+  function typeKick(){ if(!typeOn){ typeOn=true; typeAt=Date.now(); requestAnimationFrame(typeTick); } }
   // ---------- sub-agents ----------
+  var AGICON={ "rt-planner":"map","rt-osint":"eye","rt-recon":"radar","rt-analyst":"brain","rt-exploit":"zap","rt-postexploit":"stairs","rt-cloud":"cloud","rt-reverser":"chip","rt-social":"mask","rt-adversary":"imp","rt-finding-verifier":"scales","rt-retester":"redo","rt-detection":"bell","rt-reporter":"pen",
+    "operator":"target","assistant":"target","explore":"compass","plan":"clipboard","general-purpose":"wrench","claude":"sparkles" };
+  function agIcon(t){ var k=String(t||"").toLowerCase(); return icon(Object.prototype.hasOwnProperty.call(AGICON,k)?AGICON[k]:"bot","agi").replace("<svg ",'<svg aria-hidden="true" '); }
   var AGST={ running:["Running","blue"], done:["Done","green"], failed:["Failed","red"], stopped:["Stopped","neutral"], ended:["No final status","slate"] };
   var agentView=null;
   // an agent still marked running after its answer closed never reported back
@@ -1328,7 +1413,7 @@
   function sessAgents(msgs){ var l=[]; msgs.forEach(function(m){ agentsOf(m).forEach(function(a,i){ l.push({a:a,m:m,i:i}); }); });
     function t(x){ return Date.parse(x.a.started)||tsOf(x.m); } return l.sort(function(x,y){ return t(y)-t(x)||y.i-x.i; }); }
   function agCard(a,m){ var ix=agentsOf(m).indexOf(a), st=agStatus(a,m), n=arr(a.steps).length, d=agDur(a,m), line=st==="running"?(a.now||"Starting"):(a.result||a.text||"");
-    return '<div class="agc st-'+(AGST[st]?st:"ended")+'"><button class="agb" data-ag="'+esc(a.id)+'" data-agi="'+ix+'" data-agm="'+esc(m._id)+'" data-fk="ag-'+esc(m._id)+"/"+ix+'"><span class="agt"><b>'+esc(a.type||"agent")+'</b>'+badge(AGST,st)+'</span><span class="agd">'+esc(a.description||"No description")+'</span>'+(line?'<span class="agn">'+esc(String(line).replace(/\*\*|`/g,"").slice(0,240))+'</span>':'')+'<span class="agf num">'+n+' step'+(n===1?'':'s')+(d?' · '+d:'')+'</span></button>'+
+    return '<div class="agc st-'+(AGST[st]?st:"ended")+'"><button class="agb" data-ag="'+esc(a.id)+'" data-agi="'+ix+'" data-agm="'+esc(m._id)+'" data-fk="ag-'+esc(m._id)+"/"+ix+'"><span class="agt"><b>'+(st==="running"?orb(16):'')+agIcon(a.type)+esc(a.type||"agent")+'</b>'+badge(AGST,st)+'</span><span class="agd">'+esc(a.description||"No description")+'</span>'+(line?'<span class="agn">'+esc(String(line).replace(/\*\*|`/g,"").slice(0,240))+'</span>':'')+'<span class="agf num">'+n+' step'+(n===1?'':'s')+(d?' · '+d:'')+'</span></button>'+
       '<button class="agm" data-agto="'+ix+'" data-agm="'+esc(m._id)+'" data-fk="agto-'+esc(m._id)+"/"+ix+'">Message this agent</button></div>'; }
   // by position, not id: the bridge replaces an agent's first id with its task id once it has started
   function findAgent(mid,i){ var m=byId(state.chat,mid), a=m&&agentsOf(m)[+i]; return a?{a:a,m:m}:null; }
@@ -1340,7 +1425,7 @@
     var f=findAgent(v.mid,v.i); if(!f) return x+'<h2>Agent not found</h2><p class="tdesc">Its answer is no longer in the store.</p>';
     var a=f.a, st=agStatus(a,f.m), steps=arr(a.steps), d=agDur(a,f.m);
     function sec(k,h){ return '<div class="drow"><div class="dk">'+k+'</div>'+h+'</div>'; }
-    return x+(sessAgents(sessMsgs(f.m.session)).length>1?'<div class="deyebrow"><span class="act" data-aglist style="text-decoration:underline dotted">All agents in this conversation</span></div>':'')+'<h2>'+esc(a.type||"agent")+'</h2><div style="margin-top:4px">'+esc(a.description||"")+'</div>'+
+    return x+(sessAgents(sessMsgs(f.m.session)).length>1?'<div class="deyebrow"><span class="act" data-aglist style="text-decoration:underline dotted">All agents in this conversation</span></div>':'')+'<h2>'+agIcon(a.type)+esc(a.type||"agent")+'</h2><div style="margin-top:4px">'+esc(a.description||"")+'</div>'+
       '<div class="dmeta">'+badge(AGST,st)+(d?'<span class="tdesc num">'+d+'</span>':'')+'<span class="tdesc num">'+steps.length+' step'+(steps.length===1?'':'s')+'</span></div>'+
       '<div style="margin-top:14px"><button class="btn" data-agto="'+v.i+'" data-agm="'+esc(f.m._id)+'" data-fk="d-agto">Message this agent</button></div>'+
       (st==="running"?sec("Now",'<div>'+esc(a.now||"Starting")+'</div>'):'')+
@@ -1413,13 +1498,13 @@
   }
   function chatMsgHtml(m, msgs, bound){
     var reply=m.role==="user"&&msgs.filter(function(x){return x.role==="assistant"&&x.reply_to===m._id;})[0], who={user:"You",assistant:"Assistant",system:"System"}[m.role]||m.role;
-    if(m.role==="assistant") who=m.agent||bound||(agentsOf(m).length?"Operator":"Assistant"); var h='<div class="cwho"><b>'+esc(who)+'</b><span class="num">'+fmtAbs(m.ts)+'</span>'+(m.model?'<span>'+esc(m.model)+'</span>':'')+(m.to_agent&&m.role==="user"?'<span>to <b>'+esc(m.to_agent.type||"agent")+'</b>'+(m.to_agent.description?' · '+esc(m.to_agent.description):'')+'</span>':'')+'</div>', age=Date.now()-tsOf(m), s=Math.max(0,Math.floor(age/1000));
+    if(m.role==="assistant") who=m.agent||bound||(agentsOf(m).length?"Operator":"Assistant"); var h='<div class="cwho"><b>'+(m.role==="assistant"?agIcon(who):'')+esc(who)+'</b><span class="num">'+fmtAbs(m.ts)+'</span>'+(m.model?'<span>'+esc(m.model)+'</span>':'')+(m.to_agent&&m.role==="user"?'<span>to <b>'+agIcon(m.to_agent.type)+esc(m.to_agent.type||"agent")+'</b>'+(m.to_agent.description?' · '+esc(m.to_agent.description):'')+'</span>':'')+'</div>', age=Date.now()-tsOf(m), s=Math.max(0,Math.floor(age/1000));
     function stopping(u){ var t=chatStop[u._id]||(u._updated||0)*1000; return '<div class="cstate">Stopping…'+(Date.now()-t>BRIDGE_MS?' This is taking long; the host bridge may not be running.':'')+'</div>'; }
     if(m.role==="assistant"){
-      var ask=m.reply_to&&byId(msgs,m.reply_to), halt=ask&&isStopping(ask), st=arr(m.steps), live=m.status==="streaming", quiet=m._updated?Math.floor(Date.now()/1000-m._updated):0;
-      if(st.length){ var lastS=st[st.length-1]; h+='<details class="trail" data-trail="'+esc(m._id)+'"'+(trailOpen[m._id]?' open':'')+'><summary>'+st.length+' tool step'+(st.length===1?'':'s')+(live?' · now '+esc(lastS.tool||"")+' '+esc(String(lastS.summary||"").slice(0,70)):'')+'</summary>'+trailRows(st)+'</details>'; }
-      h+='<div class="md">'+md(m.text)+'</div>'+(live&&!halt?'<span class="caret"></span>':'');
-      if(live) h+=halt?stopping(ask):'<div class="cstate">'+(quiet>=60?'No update for '+fmtDur(quiet-quiet%10)+'. The host bridge may have stopped.':'Answering…')+'</div>';
+      var ask=m.reply_to&&byId(msgs,m.reply_to), halt=ask&&isStopping(ask), st=arr(m.steps), live=m.status==="streaming";
+      if(st.length){ h+='<details class="trail" data-trail="'+esc(m._id)+'"'+(trailOpen[m._id]?' open':'')+'><summary>'+st.length+' tool step'+(st.length===1?'':'s')+'</summary>'+trailRows(st)+'</details>'; }
+      h+='<div class="md" data-md></div>';  // filled by paintText
+      if(live&&halt) h+=stopping(ask);
       if(m.status==="cancelled") return h+'<div class="cstate stopped">You stopped this answer'+(m.text?'. The text above is partial.':' before it wrote any text.')+'</div>';
       if(m.status==="error"||m.error) h+='<div class="errline">The answer failed: '+esc(m.error||"no reason given")+'</div>';
       return h;
@@ -1429,15 +1514,41 @@
     if(m.status==="cancelled") h+=reply?'':'<div class="cstate stopped">You stopped this prompt before it was answered.</div>';
     else if(!reply && isStopping(m)) h+=stopping(m);
     else if(m.status==="error"||m.error) h+=reply&&(reply.error||reply.status==="error")?'':'<div class="errline">This prompt failed: '+esc(m.error||"no reason given")+'</div>';
-    else if(!reply && m.status==="pending") h+='<div class="cstate">Queued '+fmtDur(s)+'</div>'+(age>BRIDGE_MS?'<div class="notice" style="margin-top:8px"><b>Nothing has picked this prompt up</b><div class="tdesc">The host bridge may not be running. Start <span class="mono">chat_bridge.py</span> on this machine; the prompt stays queued until then.</div></div>':'');
-    else if(!reply && m.status==="running") h+='<div class="cstate">Running '+fmtDur(s)+'</div>';
+    else if(!reply && m.status==="pending" && !nextUp(m,msgs)) h+='<div class="cstate">Queued '+fmtDur(s)+'</div>'+(age>BRIDGE_MS?'<div class="notice" style="margin-top:8px"><b>Nothing has picked this prompt up</b><div class="tdesc">The host bridge may not be running. Start <span class="mono">chat_bridge.py</span> on this machine; the prompt stays queued until then.</div></div>':'');
     return h;
   }
+  // what is happening right now; painted apart, so its clock never redraws the text above it
+  function liveRow(what,sub,m){ var g=gathers[m.role==="user"?m._id:m.reply_to], e=g?Date.now()-g:GATHER;
+    if(e<GATHER) return '<div class="lrow gath"><canvas data-gather="'+g+'" aria-hidden="true"></canvas><i></i><div style="animation-delay:-'+e+'ms"><div class="lnow">'+what+'</div><div class="lsub num">'+sub+'</div></div></div>';
+    return '<div class="lrow">'+orb(64)+'<div><div class="lnow">'+what+'</div><div class="lsub num">'+sub+'</div></div></div>'; }
+  // just sent and next in line: it already gets the globe; one that waits behind another prompt, or too long, gets words
+  function nextUp(m,msgs){ return m.role==="user"&&m.status==="pending"&&!isStopping(m)&&Date.now()-tsOf(m)<=BRIDGE_MS&&!msgs.some(function(x){return x!==m&&chatActive(x);}); }
+  function liveHtml(m,msgs){
+    var total=fmtDur(Math.max(0,Math.floor((Date.now()-tsOf(m))/1000)));
+    if(nextUp(m,msgs)) return liveRow('<b>Sent</b>','waiting for the bridge · '+total,m);
+    if(m.role==="user") return m.status==="running"&&!isStopping(m)&&!msgs.some(function(x){return x.role==="assistant"&&x.reply_to===m._id;})?liveRow('<b>Starting</b>',total,m):'';
+    if(m.role!=="assistant"||m.status!=="streaming") return "";
+    var ask=m.reply_to&&byId(msgs,m.reply_to); if(ask&&isStopping(ask)) return "";
+    var quiet=m._updated?Math.floor(Date.now()/1000-m._updated):0, st=arr(m.steps), run=Array.isArray(m.now)?m.now:null;
+    if(quiet>=60) return '<div class="cstate">No update for '+fmtDur(quiet-quiet%10)+'. The host bridge may have stopped.</div>';
+    if(run&&run.length){ var r=run[run.length-1], t=Date.parse(r.since), more=run.length-1;
+      return liveRow('<b>'+esc(r.tool||"tool")+'</b> '+esc(r.summary||""),'running'+(isNaN(t)?'':' for '+fmtDur(Math.max(0,Math.floor((Date.now()-t)/1000))))+(more?' · '+more+' more in parallel':'')+' · '+total+' in total',m); }
+    return liveRow('<b>'+(typing(m._id)?'Writing':'Thinking')+'</b>',(st.length?'last: '+esc(st[st.length-1].tool||"tool")+' '+esc(String(st[st.length-1].summary||"").slice(0,70))+' · ':'')+total+' in total',m);
+  }
   // the answer and its agent cards are painted apart: a ticking card never redraws the answer text
-  function paintMsg(el,m,msgs,bound){
-    if(!el._main){ el.innerHTML='<div class="cop"></div><div class="cags"></div>'; el._main=el.firstChild; el._ags=el.lastChild; }
+  function paintMsg(el,m,msgs,bound,fresh){
+    if(!el._main){ el.innerHTML='<div class="cop"><div></div><div class="clive"></div></div><div class="cags"></div>'; el._main=el.firstChild.firstChild; el._live=el.firstChild.lastChild; el._ags=el.lastChild; }
     var ags=m.role==="assistant"?agentsOf(m):[]; el.classList.toggle("has-ags",ags.length>0);
-    setHtml(el._main,chatMsgHtml(m,msgs,bound)); withFocus(el._ags,function(){ setHtml(el._ags,ags.map(function(a){return agCard(a,m);}).join("")); });
+    setHtml(el._main,chatMsgHtml(m,msgs,bound));
+    var pid=m.role==="user"?m._id:m.reply_to; if(pid&&gathers[pid]===undefined&&chatActive(m)&&(m.role!=="user"||m.status==="running"||nextUp(m,msgs))) gathers[pid]=fresh||orbStill.matches?0:Date.now();
+    if(m.role==="assistant"){
+      if(!fresh&&!typed[m._id]) typed[m._id]={src:"",n:0,hold:0};
+      if(m.status==="done"&&el._st!=="done"&&!fresh&&!orbStill.matches){ el._burst=Date.now(); if(typed[m._id].n<1) typed[m._id].hold=el._burst+600; }
+      el._st=m.status; typeTo(m._id,m.text,fresh); paintText(el._main,m._id); if(typing(m._id)) typeKick();
+    }
+    if(el._burst&&Date.now()-el._burst>=BURST) el._burst=0;
+    setHtml(el._live,el._burst?'<div class="burst"><canvas data-burst="'+el._burst+'" aria-hidden="true"></canvas></div>':liveHtml(m,msgs));
+    if(el._burst&&!el._bt) el._bt=setTimeout(function(){ el._bt=el._burst=0; setHtml(el._live,""); },BURST); withFocus(el._ags,function(){ setHtml(el._ags,ags.map(function(a){return agCard(a,m);}).join("")); });
   }
   function agentDefs(){ return state.skills.filter(function(s){return s.group==="Agent"&&s.name;}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));}); }
   VIEWS.chat = function(){
@@ -1482,16 +1593,17 @@
     var shown=all.filter(function(s){ return !searchTerm||s.msgs.some(function(m){return String(m.text||"").toLowerCase().indexOf(searchTerm)>-1;}); });
     var live=liveSess(state.chat), dn=all.filter(function(s){return !live[s.id];}).length, cl=document.getElementById("cClear"), sl=document.getElementById("cSess");
     withFocus(cl,function(){ setHtml(cl,(chatDel==="*"?askHtml("cask","Delete "+(dn===1?"1 conversation":"all "+dn+" conversations")+(all.length>dn?", keeping the "+(all.length-dn)+" running":"")+"? This cannot be undone."):dn?'<button class="btn danger" data-delsess="*">Delete all chats</button>':'')+(chatDelErr?'<div class="errline" role="alert">Not deleted: '+esc(chatDelErr)+'</div>':'')); });
-    withFocus(sl,function(){ setHtml(sl, shown.map(function(s){ if(chatDel===s.id) return askHtml("crow cask","Delete this conversation? This cannot be undone."); var t=s.first?String(s.first.text).replace(/\s+/g," ").trim():"Untitled"; return '<div class="crow"><button class="citem'+(s.id===chatSess?" on":"")+'" data-sess="'+esc(s.id)+'"><div class="ct">'+esc(t.slice(0,90))+'</div><div class="cs">'+(s.busy?'<b>'+s.busy+'</b> · ':'')+fmtRel(s.last)+(s.agent?' · '+esc(s.agent):'')+(s.task?' · '+esc(taskTitle(s.task)):'')+'</div></button>'+(live[s.id]?'':'<button class="cdel" data-delsess="'+esc(s.id)+'" title="Delete conversation" aria-label="Delete conversation: '+esc(t.slice(0,60))+'">'+icon("trash")+'</button>')+'</div>'; }).join("")||'<div class="tdesc" style="padding:4px 12px">'+(searchTerm?"No conversation matches the search":"No conversations yet")+'</div>'); });
+    withFocus(sl,function(){ setHtml(sl, shown.map(function(s){ if(chatDel===s.id) return askHtml("crow cask","Delete this conversation? This cannot be undone."); var t=s.first?String(s.first.text).replace(/\s+/g," ").trim():"Untitled"; return '<div class="crow"><button class="citem'+(s.id===chatSess?" on":"")+'" data-sess="'+esc(s.id)+'"><div class="ct">'+esc(t.slice(0,90))+'</div><div class="cs">'+(s.busy==="working"?orb(16):'')+(s.busy?'<b>'+s.busy+'</b> · ':'')+fmtRel(s.last)+(s.agent?' · '+agIcon(s.agent)+esc(s.agent):'')+(s.task?' · '+esc(taskTitle(s.task)):'')+'</div></button>'+(live[s.id]?'':'<button class="cdel" data-delsess="'+esc(s.id)+'" title="Delete conversation" aria-label="Delete conversation: '+esc(t.slice(0,60))+'">'+icon("trash")+'</button>')+'</div>'; }).join("")||'<div class="tdesc" style="padding:4px 12px">'+(searchTerm?"No conversation matches the search":"No conversations yet")+'</div>'); });
     var bound=cur?cur.agent:d.agent, defs=agentDefs(), def=defs.filter(function(x){return x.name===bound;})[0], ags=sessAgents(msgs), run=ags.filter(function(e){return agStatus(e.a,e.m)==="running";}).length;
     var hd=document.getElementById("cHead"); hd.hidden=!msgs.length;
-    withFocus(hd,function(){ setHtml(hd,'<div><span>'+(bound?'Agent <b>'+esc(bound)+'</b>':'<b>Operator</b>')+(cur&&cur.task?' · '+esc(taskTitle(cur.task)):'')+'</span>'+(ags.length?'<button class="btn" data-aglist data-fk="aglist">Agents '+ags.length+(run?' · '+run+' running':'')+'</button>':'')+'</div>'); });
-    if(!msgs.length){ box.setAttribute("data-empty",""); box.className="cempty"; setHtml(box,'<h2>New chat</h2><div>Your prompt goes to the host bridge, which runs it on this machine and writes the answer back here. Pick a task below to give the conversation its context.</div>'+(bound?'<div class="notice plain" style="margin-top:16px"><b>'+esc(bound)+'</b><div class="tdesc">'+esc((def&&def.desc)||"No description")+'</div></div>':'')); }
+    withFocus(hd,function(){ setHtml(hd,'<div><span>'+(bound?'Agent <b>'+agIcon(bound)+esc(bound)+'</b>':'<b>'+agIcon("operator")+'Operator</b>')+(cur&&cur.task?' · '+esc(taskTitle(cur.task)):'')+'</span>'+(ags.length?'<button class="btn" data-aglist data-fk="aglist">Agents '+ags.length+(run?' · '+run+' running':'')+'</button>':'')+'</div>'); });
+    var wasEmpty=box.hasAttribute("data-empty")&&box._known;  // empty because nothing was sent yet, not because the store has not answered
+    if(!msgs.length){ box.setAttribute("data-empty",""); box._known=ready.chat; box.className="cempty"; setHtml(box,'<h2>New chat</h2><div>Your prompt goes to the host bridge, which runs it on this machine and writes the answer back here. Pick a task below to give the conversation its context.</div>'+(bound?'<div class="notice plain" style="margin-top:16px"><b>'+esc(bound)+'</b><div class="tdesc">'+esc((def&&def.desc)||"No description")+'</div></div>':'')); }
     else {
       if(box.hasAttribute("data-empty")||!box.querySelector("[data-mid]")){ box.removeAttribute("data-empty"); box.className="clist"; box._h=null; box.innerHTML=""; }
-      var have={}; Array.prototype.slice.call(box.children).forEach(function(el){ have[el.getAttribute("data-mid")]=el; });
+      var fresh=!wasEmpty&&!box.children.length, have={}; Array.prototype.slice.call(box.children).forEach(function(el){ have[el.getAttribute("data-mid")]=el; });
       msgs.forEach(function(m,i){ var el=have[m._id]; if(!el){ el=document.createElement("div"); el.setAttribute("data-mid",m._id); } delete have[m._id];
-        el.className="cmsg "+(m.role==="user"||m.role==="assistant"?m.role:"system"); paintMsg(el,m,msgs,cur.agent); if(box.children[i]!==el) box.insertBefore(el,box.children[i]||null); });
+        el.className="cmsg "+(m.role==="user"||m.role==="assistant"?m.role:"system"); paintMsg(el,m,msgs,cur.agent,fresh); if(box.children[i]!==el) box.insertBefore(el,box.children[i]||null); });
       Object.keys(have).forEach(function(k){ have[k].remove(); });
     }
     if(d.task===null && ready.tasks) d.task=(cur&&cur.task)||"";
@@ -1500,13 +1612,13 @@
     var as=document.getElementById("cAgent"); if(document.activeElement!==as||first){ var names=defs.map(function(x){return x.name;}); if(bound&&names.indexOf(bound)<0) names.push(bound);
       setHtml(as,'<option value="">Operator</option>'+names.map(function(n){ var x=defs.filter(function(y){return y.name===n;})[0]; return '<option value="'+esc(n)+'" title="'+esc((x&&x.desc)||"")+'">'+esc(n)+'</option>'; }).join("")); as.value=bound||""; }
     as.disabled=!!first; as.title=first?"Set by the first prompt of the conversation":((def&&def.desc)||"");
-    setHtml(document.getElementById("cTo"),d.to?'<div class="tochip"><span>To <b>'+esc(d.to.type)+'</b>'+(d.to.description?' · '+esc(d.to.description):'')+'</span><button data-unto aria-label="Stop addressing this agent">'+icon("x")+'</button></div>':'');
+    setHtml(document.getElementById("cTo"),d.to?'<div class="tochip"><span>To <b>'+agIcon(d.to.type)+esc(d.to.type)+'</b>'+(d.to.description?' · '+esc(d.to.description):'')+'</span><button data-unto aria-label="Stop addressing this agent">'+icon("x")+'</button></div>':'');
     refreshAgent();
     var bs=document.getElementById("cSend"); bs.disabled=!!chatSending[chatSess];
     var fl=inFlight(chatSess), left=fl.filter(function(m){return !isStopping(m);}).length, sb=document.getElementById("cStop"), had=document.activeElement===sb;
     sb.hidden=!fl.length; sb.disabled=!left; setHtml(sb,!left?"Stopping…":left>1?"Stop all "+left:"Stop"); if(had&&(sb.hidden||sb.disabled)) document.getElementById("cText").focus();
     setHtml(document.getElementById("cErr"),chatStopErr[chatSess]?'<div class="errline" role="alert">Not stopped: '+esc(chatStopErr[chatSess])+'</div>':chatErr[chatSess]?'<div class="errline" role="alert">Not sent: '+esc(chatErr[chatSess])+'</div>':'');
-    setSide(); if(pinned) th.scrollTop=th.scrollHeight;
+    setSide(); orbKick(); if(pinned) th.scrollTop=th.scrollHeight;
   }
   function sendChat(){
     var ta=document.getElementById("cText"), s=chatSess, text=ta.value.trim(); if(!text||!s||chatSending[s]) return;
