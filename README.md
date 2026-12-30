@@ -14,6 +14,8 @@
 
 <p align="center"><sub>Formerly <code>artex-console</code>.</sub></p>
 
+<img src="docs/goat.jpg" align="right" width="300" alt="An embroidered black goat balancing on a skull">
+
 A local dashboard to record and follow security work (pentest, code review, incident response, threat intel) done by an
 AI assistant or by scripts. Two sides, kept apart by the task `kind`:
 
