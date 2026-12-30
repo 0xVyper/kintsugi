@@ -75,6 +75,8 @@ to `claude -p` and writes the answers back. Record: `session`, `role` (user, ass
 `status` (user: pending, running, done, error; assistant: streaming, done, error), `ts`, optional `task_id`,
 `reply_to`, `steps[{tool, summary}]`, `model`, `error`. `GET /api/chat/pending` is what the bridge polls. To stop a prompt, `PATCH /api/chat/<user message id>` with `{"cancel": true}`: the bridge ends the run and both records become `cancelled`, keeping the partial output.
 Answers that look like they contain a secret are redacted before they are stored.
+The chat view deletes a conversation, or all of them, with `DELETE /api/chat/<id>` per record; conversations with a live prompt are kept.
+This clears the console only: Claude Code keeps its own transcripts under `~/.claude/projects` on the machine that ran the prompt.
 
 ## Browser guard
 

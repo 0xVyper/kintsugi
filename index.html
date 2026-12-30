@@ -287,6 +287,10 @@
   .citem:hover{background:var(--muted)} .citem:focus-visible{outline-offset:-2px} .citem.on{border-left-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
   .citem .ct{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .citem .cs{font-size:11px;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
   .citem .cs b{color:var(--acc);font-weight:600}
+  .crow{position:relative} .crow .citem{padding-right:38px} .cdel{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;display:grid;place-items:center;border:0;background:transparent;color:var(--muted-fg);cursor:pointer;opacity:0}
+  .cdel svg{width:14px;height:14px} .cdel:hover{color:var(--t-red)} .crow:hover .cdel,.cdel:focus-visible,.citem.on+.cdel{opacity:1} @media(hover:none){.cdel{opacity:1}}
+  .cask{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;border-left:2px solid var(--t-red)} .crow.cask{padding:9px 12px;border-top:1px solid var(--border)} .cask span{flex:1 1 100%} .csess-h .cask{padding-left:10px} .csess-h .cask .btn{width:auto}
+  .btn.danger:hover{border-color:var(--t-red);color:var(--t-red)} #cClear:not(:empty){margin-top:8px}
   .cmain{display:flex;flex-direction:column;min-height:0;min-width:0}
   .cthread{flex:1;overflow-y:auto;min-height:0;padding:20px 24px 12px}
   .cthread>div{max-width:860px;margin:0 auto}
@@ -417,6 +421,7 @@
     lightbulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
     layers:'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
     graph:'<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+    trash:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     library:'<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>'
   };
@@ -1359,6 +1364,26 @@
       api("PATCH","chat/"+encodeURIComponent(id),{cancel:true}).then(function(){ pollRev(); }).catch(function(e){ delete chatStop[id]; chatStopErr[s]=e.message; if(chatSess===s) updateChat(); }); });
     updateChat(); return true;
   }
+  // deleting: asked in place, one conversation (its id) or all of them ("*"); a conversation with a live prompt is kept
+  var chatDel=null, chatDelBusy=false, chatDelErr="";
+  function sessOf(m){ return m.session||"—"; }
+  function liveSess(l){ var o={}; l.forEach(function(m){ if(chatActive(m)&&!(m.status==="pending"&&m.cancel===true)) o[sessOf(m)]=1; }); return o; }
+  function askDelete(id){ if(chatDelBusy) return; chatDel=id; chatDelErr=""; updateChat(); var k=id&&document.querySelector("[data-delno]"); if(k) k.focus(); }
+  function deleteChats(){
+    var what=chatDel, gone={}; if(!what||chatDelBusy) return; chatDelBusy=true; chatDelErr=""; updateChat();
+    getJson("api/state").then(function(fresh){ // the store decides what is live, not a page that may be a poll behind
+      var l=fresh.chat||[], live=liveSess(l);
+      if(what!=="*"&&live[what]) throw new Error("this conversation is running, stop it first");
+      var q=l.filter(function(m){ return !live[sessOf(m)]&&(what==="*"||sessOf(m)===what); });
+      function next(){ var m=q.shift(); return m?api("DELETE","chat/"+encodeURIComponent(m._id)).then(function(){ gone[m._id]=1; return next(); }):null; }
+      return Promise.all([next(),next(),next(),next()]);
+    }).catch(function(e){ chatDelErr=e.message; }).then(function(){
+      var had=state.chat.some(function(m){return sessOf(m)===chatSess;});
+      state.chat=state.chat.filter(function(m){ return !gone[m._id]; }); chatDelBusy=false; chatDel=null; updateCounts();
+      if(had&&!state.chat.some(function(m){return sessOf(m)===chatSess;})){ delete chatDraft[chatSess]; openSess(null,true); } else updateChat();
+      pollRev(); });
+  }
+  function askHtml(cls,text){ return '<div class="'+cls+'" role="group"><span>'+text+'</span><button class="btn danger" data-delyes data-fk="delyes"'+(chatDelBusy?' disabled':'')+'>'+(chatDelBusy?'Deleting…':'Delete')+'</button><button class="btn" data-delno data-fk="delno"'+(chatDelBusy?' disabled':'')+'>Keep</button></div>'; }
   function chatBusy(){ return state.chat.filter(function(m){return m.role==="user"&&chatActive(m);}).length; }
 
   // Markdown subset. Text is untrusted: every leaf goes through esc() and only fixed tags are added around it.
@@ -1416,7 +1441,7 @@
   }
   function agentDefs(){ return state.skills.filter(function(s){return s.group==="Agent"&&s.name;}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));}); }
   VIEWS.chat = function(){
-    return '<div class="csess"><div class="csess-h"><button class="btn" data-newchat>New chat</button></div><div class="csess-l" id="cSess"></div></div>'+
+    return '<div class="csess"><div class="csess-h"><button class="btn" data-newchat>New chat</button><div id="cClear"></div></div><div class="csess-l" id="cSess"></div></div>'+
       '<div class="cmain"><div class="chead" id="cHead"></div><div class="cthread" id="cThread"><div id="cMsgs"></div></div><div class="composer"><div><div id="cTo"></div><div class="cbox"><textarea id="cText" rows="1" placeholder="Write a prompt" aria-label="Prompt"></textarea><button class="btn" id="cStop" title="Stop (Ctrl+C)" hidden>Stop</button><button class="btn fill" id="cSend">Send</button></div><div id="cErr"></div>'+
       '<div class="copts"><label>Task <select class="sel" id="cTask"></select></label><label>Model <select class="sel" id="cModel"><option value="">Default</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select></label><label>Agent <select class="sel" id="cAgent"></select></label><span class="hint">Enter sends, Shift+Enter adds a line, Ctrl+C stops</span></div></div></div></div>';
   };
@@ -1455,7 +1480,9 @@
     var cur=all.filter(function(s){return s.id===chatSess;})[0], msgs=cur?cur.msgs:[], d=draft(chatSess), th=document.getElementById("cThread");
     var pinned=toEnd||th.scrollHeight-th.scrollTop-th.clientHeight<48;
     var shown=all.filter(function(s){ return !searchTerm||s.msgs.some(function(m){return String(m.text||"").toLowerCase().indexOf(searchTerm)>-1;}); });
-    setHtml(document.getElementById("cSess"), shown.map(function(s){ var t=s.first?String(s.first.text).replace(/\s+/g," ").trim():"Untitled"; return '<button class="citem'+(s.id===chatSess?" on":"")+'" data-sess="'+esc(s.id)+'"><div class="ct">'+esc(t.slice(0,90))+'</div><div class="cs">'+(s.busy?'<b>'+s.busy+'</b> · ':'')+fmtRel(s.last)+(s.agent?' · '+esc(s.agent):'')+(s.task?' · '+esc(taskTitle(s.task)):'')+'</div></button>'; }).join("")||'<div class="tdesc" style="padding:4px 12px">'+(searchTerm?"No conversation matches the search":"No conversations yet")+'</div>');
+    var live=liveSess(state.chat), dn=all.filter(function(s){return !live[s.id];}).length, cl=document.getElementById("cClear"), sl=document.getElementById("cSess");
+    withFocus(cl,function(){ setHtml(cl,(chatDel==="*"?askHtml("cask","Delete "+(dn===1?"1 conversation":"all "+dn+" conversations")+(all.length>dn?", keeping the "+(all.length-dn)+" running":"")+"? This cannot be undone."):dn?'<button class="btn danger" data-delsess="*">Delete all chats</button>':'')+(chatDelErr?'<div class="errline" role="alert">Not deleted: '+esc(chatDelErr)+'</div>':'')); });
+    withFocus(sl,function(){ setHtml(sl, shown.map(function(s){ if(chatDel===s.id) return askHtml("crow cask","Delete this conversation? This cannot be undone."); var t=s.first?String(s.first.text).replace(/\s+/g," ").trim():"Untitled"; return '<div class="crow"><button class="citem'+(s.id===chatSess?" on":"")+'" data-sess="'+esc(s.id)+'"><div class="ct">'+esc(t.slice(0,90))+'</div><div class="cs">'+(s.busy?'<b>'+s.busy+'</b> · ':'')+fmtRel(s.last)+(s.agent?' · '+esc(s.agent):'')+(s.task?' · '+esc(taskTitle(s.task)):'')+'</div></button>'+(live[s.id]?'':'<button class="cdel" data-delsess="'+esc(s.id)+'" title="Delete conversation" aria-label="Delete conversation: '+esc(t.slice(0,60))+'">'+icon("trash")+'</button>')+'</div>'; }).join("")||'<div class="tdesc" style="padding:4px 12px">'+(searchTerm?"No conversation matches the search":"No conversations yet")+'</div>'); });
     var bound=cur?cur.agent:d.agent, defs=agentDefs(), def=defs.filter(function(x){return x.name===bound;})[0], ags=sessAgents(msgs), run=ags.filter(function(e){return agStatus(e.a,e.m)==="running";}).length;
     var hd=document.getElementById("cHead"); hd.hidden=!msgs.length;
     withFocus(hd,function(){ setHtml(hd,'<div><span>'+(bound?'Agent <b>'+esc(bound)+'</b>':'<b>Operator</b>')+(cur&&cur.task?' · '+esc(taskTitle(cur.task)):'')+'</span>'+(ags.length?'<button class="btn" data-aglist data-fk="aglist">Agents '+ags.length+(run?' · '+run+' running':'')+'</button>':'')+'</div>'); });
@@ -1752,6 +1779,9 @@
     if(e.target.closest("[data-dclose]")){ closeDrawer(); return; }
     if(e.target.closest("[data-back]")){ backToList(); return; }
     if(e.target.closest("[data-newchat]")){ openSess(newSess(), true); return; }
+    var dl=e.target.closest("[data-delsess]"); if(dl){ askDelete(dl.getAttribute("data-delsess")); return; }
+    if(e.target.closest("[data-delyes]")){ deleteChats(); return; }
+    if(e.target.closest("[data-delno]")){ askDelete(null); return; }
     var cs=e.target.closest("[data-sess]"); if(cs){ openSess(cs.getAttribute("data-sess"), true); return; }
     var am=e.target.closest("[data-agto]"); if(am){ msgAgent(am.getAttribute("data-agm"),am.getAttribute("data-agto")); return; }
     var ab=e.target.closest("[data-ag]"); if(ab){ openAgent({mid:ab.getAttribute("data-agm"),i:+ab.getAttribute("data-agi")}); return; }
