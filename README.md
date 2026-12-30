@@ -1,8 +1,18 @@
-# kintsugi
+<p align="center">
+  <img src="docs/banner.svg" alt="A brushed ink circle, cracked and mended with gold" width="100%">
+</p>
 
+<h1 align="center">kintsugi</h1>
 
-*Kintsugi: mending with gold, so the repair shows. Find the crack, prove it, record the fix. Formerly `artex-console`.*
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/0xVyper/kintsugi)
+<p align="center">
+  <em>Mending with gold, so the repair shows.<br>Find the crack, prove it, record the fix.</em>
+</p>
+
+<p align="center">
+  <a href="https://deepwiki.com/0xVyper/kintsugi"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+</p>
+
+<p align="center"><sub>Formerly <code>artex-console</code>.</sub></p>
 
 A local dashboard to record and follow security work (pentest, code review, incident response, threat intel) done by an
 AI assistant or by scripts. Two sides, kept apart by the task `kind`:
