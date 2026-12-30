@@ -10,7 +10,9 @@ Accepted while it is on:
   gateway  KINTSUGI_GATEWAY=whonix (the compose stack) AND the Tor check confirms the exit of direct traffic
   whonix   this process runs inside a Whonix Workstation AND the Tor check confirms the exit
   mullvad  Mullvad lockdown mode (kill switch) is on AND the exit check confirms a Mullvad server
-Anything else, including a check that fails or times out, counts as unprotected.
+The Tor check is check.torproject.org. Only when it gives no answer, an onion service with a valid TLS
+certificate is tried: nothing but Tor can reach one. An answer of "not Tor" is final.
+Anything else, including checks that all fail or time out, counts as unprotected.
 """
 import json, os, subprocess, sys, urllib.request
 
@@ -20,9 +22,26 @@ WHONIX_MARKER = "/usr/share/anon-ws-base-files/workstation"
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never judge the exit through a proxy
 
 
-def _json(url):
-    with DIRECT.open(url, timeout=20) as r:
+TOR_CHECK = "https://check.torproject.org/api/ip"
+ONION = "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/robots.txt"
+
+
+def _json(url, timeout=20):
+    with DIRECT.open(url, timeout=timeout) as r:
         return json.loads(r.read())
+
+
+def _is_tor():
+    """True/False as the Tor check says; with no answer, True only if an onion service answers. Raises if neither does."""
+    try:
+        return _json(TOR_CHECK, 10).get("IsTor") is True
+    except Exception as first:  # one stuck exit circuit is not a lost gateway
+        try:
+            with DIRECT.open(ONION, timeout=12) as r:
+                r.read(1)
+            return True
+        except Exception:
+            raise first
 
 
 def _lockdown_on():
@@ -36,11 +55,11 @@ def status():
         return True, "off", "opsec lock disabled by the operator: traffic leaves from the real address"
     try:
         if os.environ.get("KINTSUGI_GATEWAY") == "whonix":
-            if _json("https://check.torproject.org/api/ip").get("IsTor") is True:
+            if _is_tor():
                 return True, "gateway", "exit is Tor through the Whonix gateway"
             return False, "", "the Tor check did not confirm the exit of the Whonix gateway"
         if os.path.exists(WHONIX_MARKER):
-            if _json("https://check.torproject.org/api/ip").get("IsTor") is True:
+            if _is_tor():
                 return True, "whonix", "inside a Whonix Workstation, exit is Tor"
             return False, "", "inside Whonix but the Tor check did not confirm the exit"
         try:

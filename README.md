@@ -142,7 +142,8 @@ the port must stay published on 127.0.0.1 only. Do not expose this console to a 
 kintsugi only works behind Whonix or Mullvad. `netguard.py` checks it. The lock is on by default and only the operator
 turns it off, by hand (`./kintsugi opsec off`, for local labs):
 
-- **whonix**: the bridge runs inside a Whonix Workstation and the Tor check confirms the exit;
+- **whonix**: the bridge runs inside a Whonix Workstation and the Tor check confirms the exit. If check.torproject.org gives no answer,
+  an onion service (DuckDuckGo's) is tried instead, since only Tor can reach one; an answer of "not Tor" is final;
 - **mullvad**: lockdown mode is on (`mullvad lockdown-mode set on`) and the exit is a Mullvad server.
 
 Without one of these the chat bridge refuses every prompt and ends a run that loses protection. Start anything else that talks to a target through
